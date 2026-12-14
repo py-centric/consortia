@@ -2,7 +2,7 @@
 
 - **Source Archive:** `tmp/consortia(1).zip` (`sha256: 4782bf78082d`)
 - **Prior Provenance:** Upgraded in-place from `consortia.zip` (extracted `2026-12-01`) on `2026-12-06`
-- **License Posture:** `proprietary-commercial`
+- **License Posture:** `osi-permissive` (`MIT`)
 - **Recommended Layer:** `L2`
 - **Disposition:** `consolidate` (`L2_domain_engines/pc_corp_intel`, `L2_domain_engines/pc_fintech_rails`, `L3_ventures/pc_talent_match`, `L3_ventures/sentient_wealth`, `L3_ventures/khoro`)
 - **Status:** `graduated`
