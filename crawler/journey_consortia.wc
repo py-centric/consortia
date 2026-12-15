@@ -1,0 +1,9 @@
+# Consortia Customer Journey Regression Script
+# Validate: webcrawler run crawler/journey_consortia.wc --dry-run
+
+goto "http://127.0.0.1:8106/"
+wait for_selector "#root", 10000
+verify "[data-testid='calm-mode-toggle']" exists
+click "[data-testid='calm-mode-toggle']"
+extract "h1, h2" as consortia_heading
+print "Consortia journey check completed"
