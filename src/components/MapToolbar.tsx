@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Check,
   Download,
@@ -10,6 +11,7 @@ import {
   PanelRight,
   RotateCcw,
   ShieldAlert,
+  SlidersHorizontal,
 } from 'lucide-react';
 import type { EntityType, LayoutMode } from '../types/corporate';
 import type { ExposureSeverity } from '../utils/riskHeatmap';
@@ -152,6 +154,8 @@ export function MapToolbar({
   onExportHierarchyPdf,
   hierarchyPdfExported = false,
 }: MapToolbarProps) {
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
   const getFilterCount = (id: FilterPreset): number => {
     if (id === 'all') return totalCount;
     return counts[id];
@@ -264,6 +268,17 @@ export function MapToolbar({
 
           <button
             type="button"
+            data-testid="mobile-filters-toggle"
+            aria-expanded={mobileFiltersOpen}
+            onClick={() => setMobileFiltersOpen((v) => !v)}
+            className="md:hidden m3-expressive-btn-tonal inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{mobileFiltersOpen ? 'Hide Tools' : 'Tools'}</span>
+          </button>
+
+          <button
+            type="button"
             data-testid="mobile-open-dossier-btn"
             onClick={onOpenMobileInspector}
             aria-label={`Inspect dossier for ${selectedEntityName}`}
@@ -276,7 +291,7 @@ export function MapToolbar({
       </div>
 
       {/* Row 2: Nested Tiers, Risk Heatmap Overlay Toggle, Inst. Funds, and Diagram/Report Exports */}
-      <div className="px-2.5 xl:px-3 py-1.5 border-t border-white/70 bg-white/35 flex flex-wrap xl:flex-nowrap items-center justify-between gap-1.5 overflow-x-auto">
+      <div className={`${mobileFiltersOpen ? 'flex' : 'hidden'} md:flex px-2.5 xl:px-3 py-1.5 border-t border-white/70 bg-white/35 flex-wrap xl:flex-nowrap items-center justify-between gap-1.5 overflow-x-auto`}>
         <div className="flex flex-wrap xl:flex-nowrap items-center gap-1 min-w-0 shrink-0">
           {expandableParentCount > 0 && (
             <div
