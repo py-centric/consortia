@@ -1,9 +1,9 @@
-import type { Corporation } from '../types/corporate.ts';
-import { calculateAggregatedJurisdictionRisk } from './aggregatedRisk.ts';
-import { computeCorporationSummary } from './corporationStats.ts';
-import { computeEsgPerformance } from './esgPerformance.ts';
-import { computeGovernanceMaturity } from './governanceMaturity.ts';
-import { resolveCanonicalSector } from './pinnedWatchlist.ts';
+import type { Corporation } from '../types/corporate';
+import { calculateAggregatedJurisdictionRisk } from './aggregatedRisk';
+import { computeCorporationSummary } from './corporationStats';
+import { computeEsgPerformance } from './esgPerformance';
+import { computeGovernanceMaturity } from './governanceMaturity';
+import { resolveCanonicalSector } from './pinnedWatchlist';
 
 export type StrategicPosture =
   | 'Offensive Expansion'
@@ -78,7 +78,7 @@ export interface CorporateStrategicDossier {
 
 /**
  * Extracts a compact, factual corporate telemetry dossier from the active corporation
- * to pass into a provider-agnostic CorporateIntelligenceAiPort adapter.
+ * to pass into the server-side Gemini Strategic AI Insights endpoint.
  */
 export function buildCorporateStrategicDossier(
   corporation: Corporation,
@@ -199,7 +199,7 @@ function tryExtractJsonObject(rawText: string): Record<string, unknown> | null {
 }
 
 /**
- * Validates and normalizes structured AI JSON output into a Strategic Outlook
+ * Validates and normalizes Gemini JSON output into a structured Strategic Outlook
  * report containing growth opportunities, governance threats, and board priorities.
  */
 export function parseStrategicInsightsResponse(

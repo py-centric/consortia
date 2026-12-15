@@ -1,6 +1,6 @@
-import type { Corporation } from '../types/corporate.ts';
-import { computeGovernanceMaturity, type GovernanceMaturityTier } from './governanceMaturity.ts';
-import { resolveCanonicalSector } from './pinnedWatchlist.ts';
+import type { Corporation } from '../types/corporate';
+import { computeGovernanceMaturity, type GovernanceMaturityTier } from './governanceMaturity';
+import { resolveCanonicalSector } from './pinnedWatchlist';
 
 export type BenchmarkMetricGroup = 'governance' | 'board-composition' | 'executive-diversity';
 export type BenchmarkSectionFilter = 'all' | BenchmarkMetricGroup;
@@ -521,7 +521,7 @@ function makeTextRow(
       displayValue: extractor(col),
       isLeader: false,
     })),
-    peerAverageDisplay: ' - ',
+    peerAverageDisplay: '-',
   };
 }
 
@@ -735,8 +735,8 @@ export function buildGovernanceBenchmarkMatrix(
   return {
     columns,
     rows,
-    topGovernanceCorpName: sortedByGov[0]?.shortName ?? ' - ',
-    topDiversityCorpName: sortedByDiv[0]?.shortName ?? ' - ',
+    topGovernanceCorpName: sortedByGov[0]?.shortName ?? '-',
+    topDiversityCorpName: sortedByDiv[0]?.shortName ?? '-',
     peerAvgGovernanceScore,
     peerAvgExecDiversityIndex,
     peerAvgBoardWomenPct,

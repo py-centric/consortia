@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
-import { CANONICAL_SECTORS } from './pinnedWatchlist.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
+import { CANONICAL_SECTORS } from './pinnedWatchlist';
 import {
   getBenchmarkOptionsForSector,
   getSectorIndexDefinition,
   parseGroundedSectorBenchmarkResponse,
-} from './sectorBenchmarkComparison.ts';
+} from './sectorBenchmarkComparison';
 import {
   buildCorporateStrategicDossier,
   parseStrategicInsightsResponse,
-} from './strategicAiInsights.ts';
+} from './strategicAiInsights';
 
 test('sectorBenchmarkComparison provides valid index definitions and benchmark options for every canonical sector', () => {
   for (const sector of CANONICAL_SECTORS) {
@@ -106,7 +106,7 @@ test('buildCorporateStrategicDossier builds rich structured dossiers across trac
   }
 });
 
-test('parseStrategicInsightsResponse parses structured Strategic Outlook JSON cleanly', () => {
+test('parseStrategicInsightsResponse parses structured Gemini Strategic Outlook JSON cleanly', () => {
   const raw = JSON.stringify({
     strategicPosture: 'Offensive Expansion',
     executiveSummary:
@@ -149,7 +149,7 @@ test('parseStrategicInsightsResponse parses structured Strategic Outlook JSON cl
     corporationId: 'alphabet',
     corporationName: 'Alphabet Inc.',
     ticker: 'GOOGL',
-    modelUsed: 'sovereign-analyst-v1',
+    modelUsed: 'gemini-4-hydrogen',
   });
 
   assert.ok(parsed);
@@ -166,7 +166,7 @@ test('parseStrategicInsightsResponse parses structured Strategic Outlook JSON cl
       corporationId: 'alphabet',
       corporationName: 'Alphabet Inc.',
       ticker: 'GOOGL',
-      modelUsed: 'sovereign-analyst-v1',
+      modelUsed: 'gemini-4-hydrogen',
     }),
     null
   );

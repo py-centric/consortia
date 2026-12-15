@@ -4,12 +4,12 @@ import {
   clampSentimentScore,
   classifyBoardSentimentPolarity,
   parseBoardSentimentResponse,
-} from './boardSentimentAnalysis.ts';
+} from './boardSentimentAnalysis';
 import {
   computeDateSortKey,
   normalizeFilingEventKind,
   parseRegulatoryFilingTimelineResponse,
-} from './regulatoryFilingTimeline.ts';
+} from './regulatoryFilingTimeline';
 
 test('clampSentimentScore bounds values to [-100, 100]', () => {
   assert.equal(clampSentimentScore(185), 100);
@@ -43,7 +43,7 @@ test('parseBoardSentimentResponse parses fenced JSON, clamps scores, and rejects
           snippet: 'The board voted to add two independent directors to the risk oversight committee.',
           sentimentScore: 62,
           boardFocus: 'Risk Oversight',
-          aiInterpretation: 'Signals stronger independent check on capital allocation.',
+          geminiInterpretation: 'Signals stronger independent check on capital allocation.',
           url: 'javascript:alert(1)',
         },
         {
@@ -54,7 +54,7 @@ test('parseBoardSentimentResponse parses fenced JSON, clamps scores, and rejects
           snippet: 'Several institutional commentators questioned long-term equity vesting thresholds.',
           sentimentScore: -38,
           boardFocus: 'Compensation Committee',
-          aiInterpretation: 'Reflects moderate activist pressure ahead of the AGM.',
+          geminiInterpretation: 'Reflects moderate activist pressure ahead of the AGM.',
           url: 'data:text/html,<script>alert(1)</script>',
         },
       ],

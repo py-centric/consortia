@@ -1,12 +1,12 @@
-import type { CorporateEntity, Corporation } from '../types/corporate.ts';
+import type { CorporateEntity, Corporation } from '../types/corporate';
 import {
   classifyNodeColor,
   computeJurisdictionRiskScore,
   type ColorTierKey,
-} from './graphColoring.ts';
-import { analyzeOwnershipPath, findShortestPath } from './graphQueries.ts';
-import { screenEntityAgainstSanctions } from './sanctionsScreening.ts';
-import { classifyRoleOrSector } from './sectorClustering.ts';
+} from './graphColoring';
+import { analyzeOwnershipPath, findShortestPath } from './graphQueries';
+import { screenEntityAgainstSanctions } from './sanctionsScreening';
+import { classifyRoleOrSector } from './sectorClustering';
 
 export interface EntityCompareProfile {
   entity: CorporateEntity;

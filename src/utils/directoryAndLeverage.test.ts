@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
 import {
   buildDirectoryCsv,
   buildDirectoryCsvFilename,
   DIRECTORY_CSV_HEADERS,
   escapeCsvCell,
-} from './directoryExport.ts';
+} from './directoryExport';
 import {
   CORPORATION_LEVERAGE_DATA,
   computeDebtToEquityProfile,
   describeGaugeArc,
   GAUGE_MAX_DE_RATIO,
   ratioToGaugeAngle,
-} from './financialLeverage.ts';
+} from './financialLeverage';
 
 test('escapeCsvCell handles commas, quotes, newlines, and spreadsheet formula injection safely', () => {
   assert.equal(escapeCsvCell('Google LLC'), 'Google LLC');

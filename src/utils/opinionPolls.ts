@@ -1,4 +1,4 @@
-import type { Corporation } from '../types/corporate.ts';
+import type { Corporation } from '../types/corporate';
 
 export type VoterPersona = 'institutional' | 'independent' | 'retail';
 

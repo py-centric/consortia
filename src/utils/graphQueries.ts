@@ -1,4 +1,4 @@
-import { CORPORATION_PRODUCTS } from '../data/products.ts';
+import { CORPORATION_PRODUCTS } from '../data/products';
 import type {
   CorporateEdge,
   CorporateEntity,
@@ -8,7 +8,7 @@ import type {
   GraphFilterState,
   InterlockGroup,
   NewEntityInput,
-} from '../types/corporate.ts';
+} from '../types/corporate';
 
 export const ALL_ENTITY_TYPES: EntityType[] = [
   'parent',

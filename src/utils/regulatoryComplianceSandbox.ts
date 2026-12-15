@@ -1,8 +1,7 @@
-import type { Corporation } from '../types/corporate.ts';
-import { calculateAggregatedJurisdictionRisk } from './aggregatedRisk.ts';
-import { computeGovernanceMaturity } from './governanceMaturity.ts';
-import { CENTS_PER_BILLION, scaleCentsByRatio } from './moneyMinorUnits.ts';
-import { parseMoneyToUsdCents } from './portfolioComparison.ts';
+import type { Corporation } from '../types/corporate';
+import { calculateAggregatedJurisdictionRisk } from './aggregatedRisk';
+import { computeGovernanceMaturity } from './governanceMaturity';
+import { parseMoneyToUsdBillions } from './portfolioComparison';
 
 export type SandboxRegionFocus =
   | 'global-weighted'
@@ -48,7 +47,7 @@ export interface RegulatorySandboxImpactSummary {
   riskDelta: number;
   outlookBand: 'Favorable' | 'Watch' | 'Elevated' | 'Critical';
   outlookTone: 'emerald' | 'indigo' | 'amber' | 'rose';
-  estimatedComplianceCostCents: bigint;
+  estimatedComplianceCostUsdM: number;
   effectiveTaxRateDeltaPct: number;
   laborComplianceScore: number;
   taxGovernanceScore: number;
@@ -272,16 +271,13 @@ export function simulateRegulatoryComplianceSandbox(
   const governanceDelta = roundTo(predictedGovernanceScore - baselineGovernanceScore, 1);
   const riskDelta = roundTo(predictedRiskScore - baselineRiskScore, 1);
 
-  const minRevenueCents = 2n * CENTS_PER_BILLION;
-  const parsedRevenueCents = parseMoneyToUsdCents(corporation.annualRevenue);
-  const revenueCents =
-    parsedRevenueCents > minRevenueCents ? parsedRevenueCents : minRevenueCents;
+  const revenueUsdB = Math.max(2, parseMoneyToUsdBillions(corporation.annualRevenue));
   const taxCostRatio = (dTaxRate * 0.0022 + Math.max(0, dTaxTransp) * 0.00004) * exposureFactor;
   const laborCostRatio =
     (dLaborWage * 0.00055 + Math.max(0, dLaborProt) * 0.00006) * exposureFactor;
-  const estimatedComplianceCostCents = isModified
-    ? scaleCentsByRatio(revenueCents, taxCostRatio + laborCostRatio)
-    : 0n;
+  const estimatedComplianceCostUsdM = isModified
+    ? Math.round(revenueUsdB * 1000 * (taxCostRatio + laborCostRatio))
+    : 0;
 
   const effectiveTaxRateDeltaPct = roundTo(dTaxRate * 0.72 * exposureFactor, 1);
   const taxGovernanceScore = Math.round(
@@ -434,7 +430,7 @@ export function simulateRegulatoryComplianceSandbox(
     riskDelta,
     outlookBand,
     outlookTone,
-    estimatedComplianceCostCents,
+    estimatedComplianceCostUsdM,
     effectiveTaxRateDeltaPct,
     laborComplianceScore,
     taxGovernanceScore,

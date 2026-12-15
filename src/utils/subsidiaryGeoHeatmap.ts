@@ -1,12 +1,12 @@
-import { getAllTimelineEvents } from '../data/timelines.ts';
-import type { Corporation } from '../types/corporate.ts';
-import type { AggregatedCorporationRisk } from './aggregatedRisk.ts';
-import { resolveEntityCountry } from './geospatialHeatmap.ts';
+import { getAllTimelineEvents } from '../data/timelines';
+import type { Corporation } from '../types/corporate';
+import type { AggregatedCorporationRisk } from './aggregatedRisk';
+import { resolveEntityCountry } from './geospatialHeatmap';
 import {
   classifyNodeColor,
   computeJurisdictionRiskScore,
   computeSubsidiaryRiskProfiles,
-} from './graphColoring.ts';
+} from './graphColoring';
 
 export type OperatingUnitKind = 'subsidiary' | 'joint-venture';
 export type OperatingUnitFilter = 'all' | 'subsidiary' | 'joint-venture';

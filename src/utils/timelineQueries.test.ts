@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
-import { CORPORATION_TIMELINES } from '../data/timelines.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
+import { CORPORATION_TIMELINES } from '../data/timelines';
 import {
   computeTimelineSummary,
   filterAndSortTimelineEvents,
-} from './timelineQueries.ts';
+} from './timelineQueries';
 
 test('all tracked corporations have chronological timeline events with valid entity references', () => {
   for (const corp of INITIAL_CORPORATIONS) {
@@ -90,5 +90,5 @@ test('computeTimelineSummary accurately tallies categories and year spans', () =
 
   const emptySummary = computeTimelineSummary([]);
   assert.equal(emptySummary.total, 0);
-  assert.equal(emptySummary.spanLabel, ' - ');
+  assert.equal(emptySummary.spanLabel, '-');
 });

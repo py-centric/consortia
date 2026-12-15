@@ -1,4 +1,4 @@
-import type { CorporateEntity, EntityType } from '../types/corporate.ts';
+import type { CorporateEntity, EntityType } from '../types/corporate';
 
 export interface EntityLogoPromptInput {
   entityName: string;

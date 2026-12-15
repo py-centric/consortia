@@ -1,8 +1,8 @@
-import type { Corporation } from '../types/corporate.ts';
+import type { Corporation } from '../types/corporate';
 import {
   calculateAllCorporationsRisk,
   type AggregatedCorporationRisk,
-} from '../utils/aggregatedRisk.ts';
+} from '../utils/aggregatedRisk';
 
 export interface RiskScoringRequest {
   requestId: number;

@@ -1,5 +1,5 @@
-import { GLOBAL_PEER_PRODUCTS } from './globalPeerCorporations.ts';
-import { SOUTH_AFRICA_PRODUCTS } from './southAfricaProducts.ts';
+import { GLOBAL_PEER_PRODUCTS } from './globalPeerCorporations';
+import { SOUTH_AFRICA_PRODUCTS } from './southAfricaProducts';
 
 export interface ProductOffering {
   id: string;

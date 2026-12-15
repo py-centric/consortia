@@ -1,5 +1,5 @@
-import type { Corporation } from '../types/corporate.ts';
-import { computeGovernanceMaturity } from './governanceMaturity.ts';
+import type { Corporation } from '../types/corporate';
+import { computeGovernanceMaturity } from './governanceMaturity';
 
 export type EsgPillarKey = 'environmental' | 'social' | 'governance';
 

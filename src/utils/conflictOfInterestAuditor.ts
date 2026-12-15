@@ -1,7 +1,7 @@
-import type { Corporation } from '../types/corporate.ts';
-import { buildEntityConnectivityModel } from './entityConnectivity.ts';
-import { computeGlobalInterlocks } from './graphQueries.ts';
-import { resolveCanonicalSector } from './pinnedWatchlist.ts';
+import type { Corporation } from '../types/corporate';
+import { buildEntityConnectivityModel } from './entityConnectivity';
+import { computeGlobalInterlocks } from './graphQueries';
+import { resolveCanonicalSector } from './pinnedWatchlist';
 
 export type ConflictSeverity = 'critical' | 'elevated' | 'monitor';
 

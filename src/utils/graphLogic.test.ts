@@ -1,17 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
-import { INVESTMENT_FIRMS } from '../data/investmentFirms.ts';
-import { CORPORATION_PRODUCTS } from '../data/products.ts';
-import { buildOwnershipSunburstTree, computeCorporationSummary } from './corporationStats.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
+import { INVESTMENT_FIRMS } from '../data/investmentFirms';
+import { CORPORATION_PRODUCTS } from '../data/products';
+import { buildOwnershipSunburstTree, computeCorporationSummary } from './corporationStats';
 import {
   classifyNodeColor,
   computeJurisdictionRiskScore,
   computeSubsidiaryRiskProfiles,
   HIGH_JURISDICTION_RISK_THRESHOLD,
   summarizeGraphColorLens,
-} from './graphColoring.ts';
-import { computeGraphBounds, computeGraphLayout } from './graphLayout.ts';
+} from './graphColoring';
+import { computeGraphBounds, computeGraphLayout } from './graphLayout';
 import {
   ALL_ENTITY_TYPES,
   analyzeOwnershipPath,
@@ -21,7 +21,7 @@ import {
   findShortestPath,
   searchGlobalEntities,
   validateNewEntity,
-} from './graphQueries.ts';
+} from './graphQueries';
 
 test('computeGraphLayout places all entities without overlapping bounding boxes in constellation and hierarchy modes', () => {
   for (const mode of ['constellation', 'hierarchy'] as const) {

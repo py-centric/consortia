@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
-import { computeGraphLayout } from './graphLayout.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
+import { computeGraphLayout } from './graphLayout';
 import {
   buildNestedHierarchyIndex,
   filterGraphByNestedExpansion,
   getEnrichedCorporationWithNestedStructure,
-} from './nestedStructure.ts';
+} from './nestedStructure';
 
 test('Stellantis PSA Europe expands into Peugeot, Citroën, Opel, DS and multi-tier nested descendants', () => {
   const baseStellantis = INITIAL_CORPORATIONS.find((c) => c.id === 'stellantis');

@@ -3,7 +3,7 @@ import {
   sanitizeHttpUrl,
   type GroundingSource,
   type RawGroundingChunk,
-} from './newsTicker.ts';
+} from './newsTicker';
 
 export type BoardSentimentChannel = 'news' | 'social';
 export type BoardSentimentPolarity = 'positive' | 'neutral' | 'negative';
@@ -18,7 +18,7 @@ export interface BoardSentimentSnippet {
   sentimentScore: number; // -100 to +100
   polarity: BoardSentimentPolarity;
   boardFocus: string;
-  aiInterpretation: string;
+  geminiInterpretation: string;
   sourceUrl?: string;
 }
 
@@ -189,9 +189,9 @@ export function parseBoardSentimentResponse(
       const boardFocus =
         String(rec.boardFocus ?? rec.topic ?? 'Board Governance').trim().slice(0, 72) ||
         'Board Governance';
-      const aiInterpretation =
+      const geminiInterpretation =
         String(
-          rec.aiInterpretation ??
+          rec.geminiInterpretation ??
             rec.interpretation ??
             rec.analysis ??
             snippet ??
@@ -210,7 +210,7 @@ export function parseBoardSentimentResponse(
         sentimentScore,
         polarity,
         boardFocus,
-        aiInterpretation,
+        geminiInterpretation,
         sourceUrl,
       };
     })

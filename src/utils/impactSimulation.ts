@@ -1,11 +1,11 @@
-import type { Corporation } from '../types/corporate.ts';
+import type { Corporation } from '../types/corporate';
 import {
   calculateAggregatedJurisdictionRisk,
   classifyAggregatedRiskBand,
   type AggregatedCorporationRisk,
   type SubsidiaryRiskContribution,
-} from './aggregatedRisk.ts';
-import { computeEsgPerformance } from './esgPerformance.ts';
+} from './aggregatedRisk';
+import { computeEsgPerformance } from './esgPerformance';
 import {
   computeGovernanceMaturity,
   GOVERNANCE_TARGET_BENCHMARK,
@@ -13,7 +13,7 @@ import {
   type GovernanceMaturityAxis,
   type GovernanceMaturityProfile,
   type GovernanceMaturityTier,
-} from './governanceMaturity.ts';
+} from './governanceMaturity';
 
 export type PolicyToggleKey =
   | 'increaseBoardDiversity'

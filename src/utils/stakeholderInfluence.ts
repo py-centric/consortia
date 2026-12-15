@@ -1,5 +1,5 @@
-import { INVESTMENT_FIRMS } from '../data/investmentFirms.ts';
-import type { CorporateEntity, Corporation } from '../types/corporate.ts';
+import { INVESTMENT_FIRMS } from '../data/investmentFirms';
+import type { CorporateEntity, Corporation } from '../types/corporate';
 
 export type StakeholderCategoryKey =
   | 'institutional'

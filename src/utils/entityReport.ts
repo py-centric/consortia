@@ -1,23 +1,23 @@
-import { CORPORATION_PRODUCTS, type ProductDivision } from '../data/products.ts';
+import { CORPORATION_PRODUCTS, type ProductDivision } from '../data/products';
 import type {
   CorporateEdge,
   CorporateEntity,
   Corporation,
   PublicMarketData,
-} from '../types/corporate.ts';
+} from '../types/corporate';
 import {
   calculateAggregatedJurisdictionRisk,
   type AggregatedCorporationRisk,
   type SubsidiaryRiskContribution,
-} from './aggregatedRisk.ts';
-import { ENTITY_VISUALS } from './entityStyles.ts';
+} from './aggregatedRisk';
+import { ENTITY_VISUALS } from './entityStyles';
 import {
   classifyNodeColor,
   computeJurisdictionRiskScore,
   HIGH_JURISDICTION_RISK_THRESHOLD,
   type ColorTierKey,
-} from './graphColoring.ts';
-import { analyzeOwnershipPath, type OwnershipPathAnalysis } from './graphQueries.ts';
+} from './graphColoring';
+import { analyzeOwnershipPath, type OwnershipPathAnalysis } from './graphQueries';
 
 export interface ReportConnectionItem {
   entityId: string;
@@ -116,7 +116,7 @@ export function buildEntityReportFilename(
 }
 
 /**
- * Compiles a complete, structured dossier for a selected corporate entity  - 
+ * Compiles a complete, structured dossier for a selected corporate entity -
  * encompassing hierarchy & ownership chain, key executives & board governance,
  * jurisdictional & concentration risk profile, and product divisions.
  */

@@ -1,139 +1,6 @@
-import { INVESTMENT_FIRMS } from '../data/investmentFirms.ts';
-import type { Corporation } from '../types/corporate.ts';
-
-interface PackedCircle<T> {
-  data: T;
-  x: number;
-  y: number;
-  r: number;
-}
-
-function packBubbleCircles<T extends { activeMetricPct: number }>(
-  items: T[],
-  width: number,
-  height: number,
-  padding: number
-): Array<PackedCircle<T>> {
-  if (items.length === 0) return [];
-
-  const sorted = [...items]
-    .map((item) => ({
-      data: item,
-      weight: Math.max(2.0, item.activeMetricPct),
-    }))
-    .sort((a, b) => b.weight - a.weight);
-
-  const gap = Math.max(1, padding);
-  const placed: Array<{ data: T; x: number; y: number; r: number }> = [];
-
-  for (let idx = 0; idx < sorted.length; idx++) {
-    const r = Math.sqrt(sorted[idx].weight) * 10;
-    if (idx === 0) {
-      placed.push({ data: sorted[idx].data, x: 0, y: 0, r });
-      continue;
-    }
-    if (idx === 1) {
-      const p0 = placed[0];
-      placed.push({ data: sorted[idx].data, x: p0.x + p0.r + r + gap, y: 0, r });
-      continue;
-    }
-
-    const candidates: Array<{ x: number; y: number }> = [];
-    for (let i = 0; i < placed.length; i++) {
-      for (let j = i + 1; j < placed.length; j++) {
-        const a = placed[i];
-        const b = placed[j];
-        const da = a.r + r + gap;
-        const db = b.r + r + gap;
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const d = Math.hypot(dx, dy);
-        if (d <= 1e-6 || d > da + db || d < Math.abs(da - db)) continue;
-
-        const ex = dx / d;
-        const ey = dy / d;
-        const xOffset = (da * da - db * db + d * d) / (2 * d);
-        const hSq = Math.max(0, da * da - xOffset * xOffset);
-        const h = Math.sqrt(hSq);
-
-        candidates.push({
-          x: a.x + xOffset * ex - h * ey,
-          y: a.y + xOffset * ey + h * ex,
-        });
-        candidates.push({
-          x: a.x + xOffset * ex + h * ey,
-          y: a.y + xOffset * ey - h * ex,
-        });
-      }
-    }
-
-    // Fallback ring candidates if needed
-    for (let i = 0; i < placed.length; i++) {
-      const a = placed[i];
-      const dist = a.r + r + gap;
-      for (let step = 0; step < 12; step++) {
-        const angle = (step * Math.PI * 2) / 12;
-        candidates.push({
-          x: a.x + Math.cos(angle) * dist,
-          y: a.y + Math.sin(angle) * dist,
-        });
-      }
-    }
-
-    let best: { x: number; y: number } | null = null;
-    let bestDistSq = Number.POSITIVE_INFINITY;
-    for (const c of candidates) {
-      let overlaps = false;
-      for (const p of placed) {
-        const minD = p.r + r + gap - 1e-4;
-        const dSq = (c.x - p.x) ** 2 + (c.y - p.y) ** 2;
-        if (dSq < minD * minD) {
-          overlaps = true;
-          break;
-        }
-      }
-      if (!overlaps) {
-        const distSq = c.x * c.x + c.y * c.y;
-        if (distSq < bestDistSq) {
-          bestDistSq = distSq;
-          best = c;
-        }
-      }
-    }
-
-    if (!best) {
-      const maxRight = placed.reduce((m, p) => Math.max(m, p.x + p.r), 0);
-      best = { x: maxRight + gap + r, y: 0 };
-    }
-    placed.push({ data: sorted[idx].data, x: best.x, y: best.y, r });
-  }
-
-  let minX = Number.POSITIVE_INFINITY;
-  let maxX = Number.NEGATIVE_INFINITY;
-  let minY = Number.POSITIVE_INFINITY;
-  let maxY = Number.NEGATIVE_INFINITY;
-  for (const p of placed) {
-    minX = Math.min(minX, p.x - p.r);
-    maxX = Math.max(maxX, p.x + p.r);
-    minY = Math.min(minY, p.y - p.r);
-    maxY = Math.max(maxY, p.y + p.r);
-  }
-
-  const spanX = Math.max(1, maxX - minX);
-  const spanY = Math.max(1, maxY - minY);
-  const usableW = Math.max(10, width - gap * 2);
-  const usableH = Math.max(10, height - gap * 2);
-  const scale = Math.min(usableW / spanX, usableH / spanY);
-  const cx = (minX + maxX) / 2;
-  const cy = (minY + maxY) / 2;
-
-  return placed.map((p) => ({
-    data: p.data,
-    x: width / 2 + (p.x - cx) * scale,
-    y: height / 2 + (p.y - cy) * scale,
-    r: p.r * scale,
-  }));
-}
+import { hierarchy, pack } from 'd3-hierarchy';
+import { INVESTMENT_FIRMS } from '../data/investmentFirms';
+import type { Corporation } from '../types/corporate';
 
 export type InfluenceBubbleRole =
   | 'Board Director'
@@ -550,11 +417,31 @@ export function buildStakeholderBubbleHeatmap(
     };
   });
 
-  // Build deterministic zero-dependency circle-packing layout
-  const leaves = packBubbleCircles(normalized, width, height, 6);
+  // Build D3 hierarchy and run `pack()` circle layout
+  interface PackNodeDatum {
+    children?: Array<(typeof normalized)[number]>;
+    activeMetricPct?: number;
+  }
+
+  const rootHierarchy = hierarchy<PackNodeDatum>({ children: normalized })
+    .sum((d) => {
+      if ('activeMetricPct' in d && typeof d.activeMetricPct === 'number') {
+        // Add mild floor so minor board seats remain clickable circles (>= 16px radius)
+        return Math.max(2.0, d.activeMetricPct);
+      }
+      return 0;
+    })
+    .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+
+  const packLayout = pack<PackNodeDatum>()
+    .size([width, height])
+    .padding(6);
+
+  const packedRoot = packLayout(rootHierarchy);
+  const leaves = packedRoot.leaves();
 
   const bubbles: StakeholderBubbleDatum[] = leaves.map((leaf) => {
-    const item = leaf.data;
+    const item = leaf.data as unknown as (typeof normalized)[number];
     const metricVal =
       basis === 'voting' ? item.votingInfluencePct : item.economicSharePct;
     const heat = classifyInfluenceHeatBand(metricVal);

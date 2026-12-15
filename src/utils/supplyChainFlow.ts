@@ -1,10 +1,5 @@
-import type { Corporation } from '../types/corporate.ts';
-import {
-  CENTS_PER_BILLION,
-  applyPctToCents,
-  centsRatio,
-} from './moneyMinorUnits.ts';
-import { parseMoneyToUsdCents } from './portfolioComparison.ts';
+import type { Corporation } from '../types/corporate';
+import { parseMoneyToUsdBillions } from './portfolioComparison';
 
 export type SupplyChainLens = 'value' | 'material';
 export type SupplyChainFlowMedium = 'goods' | 'services';
@@ -791,10 +786,7 @@ export function buildSupplyChainFlow(
   lens: SupplyChainLens = 'value'
 ): SupplyChainFlowModel {
   const blueprint = SUPPLY_CHAIN_BLUEPRINTS[corporation.id] ?? buildGenericBlueprint(corporation);
-  const minRevenueCents = 2n * CENTS_PER_BILLION;
-  const parsedRevenueCents = parseMoneyToUsdCents(corporation.annualRevenue);
-  const revenueCents =
-    parsedRevenueCents > minRevenueCents ? parsedRevenueCents : minRevenueCents;
+  const revenueUsdB = Math.max(2.0, parseMoneyToUsdBillions(corporation.annualRevenue));
 
   const indexByKey = new Map<string, number>();
   const nodes: SupplyChainNodeData[] = blueprint.nodes.map((seed, idx) => {
@@ -821,10 +813,9 @@ export function buildSupplyChainFlow(
       if (nodes[sIdx].stage >= nodes[tIdx].stage) {
         return null;
       }
-      const linkCents = applyPctToCents(revenueCents, l.valueSharePct);
       const rawValue =
         lens === 'value'
-          ? Math.max(0.15, centsRatio(linkCents, CENTS_PER_BILLION, 2))
+          ? Math.max(0.15, Math.round(((revenueUsdB * l.valueSharePct) / 100) * 100) / 100)
           : Math.max(2, l.materialIndex);
 
       const flowMedium = classifySupplyChainMedium(

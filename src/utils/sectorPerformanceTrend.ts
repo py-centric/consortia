@@ -1,19 +1,12 @@
-import { CORPORATION_TIMELINES } from '../data/timelines.ts';
-import type { Corporation } from '../types/corporate.ts';
-import { calculateAggregatedJurisdictionRisk } from './aggregatedRisk.ts';
-import {
-  CENTS_PER_BILLION,
-  CENTS_PER_MILLION,
-  divRoundHalfUp,
-  formatUsdCentsTrillionOrBillion,
-  scaleCentsByRatio,
-} from './moneyMinorUnits.ts';
+import { CORPORATION_TIMELINES } from '../data/timelines';
+import type { Corporation } from '../types/corporate';
+import { calculateAggregatedJurisdictionRisk } from './aggregatedRisk';
 import {
   resolveCanonicalSector,
   type CanonicalSectorKey,
   type CanonicalSectorMeta,
-} from './pinnedWatchlist.ts';
-import { parseMoneyToUsdCents } from './portfolioComparison.ts';
+} from './pinnedWatchlist';
+import { parseMoneyToUsdBillions } from './portfolioComparison';
 
 export type SectorTrendMode = 'valuation' | 'volatility';
 
@@ -25,7 +18,7 @@ export interface SectorMonthlyPoint {
   sectorValuationIndex: number;
   corpCumulativeGrowthPct: number;
   sectorCumulativeGrowthPct: number;
-  corpValuationCents: bigint;
+  corpValuationUsdB: number;
   corpRiskScore: number;
   sectorAvgRisk: number;
   sectorMinRisk: number;
@@ -42,7 +35,7 @@ export interface SectorPeerPerformanceItem {
   ticker: string;
   isPublic: boolean;
   isCurrent: boolean;
-  currentValuationCents: bigint;
+  currentValuationUsdB: number;
   valuationLabel: string;
   growth12mPct: number;
   currentRiskScore: number;
@@ -173,24 +166,22 @@ function hashStringDeterministic(input: string): number {
   return Math.abs(hash >>> 0);
 }
 
-export function resolveEffectiveValuationCents(corp: Corporation): {
-  valuationCents: bigint;
+export function resolveEffectiveValuationUsdB(corp: Corporation): {
+  valuationUsdB: number;
   valuationLabel: string;
   basisLabel: string;
 } {
   if (corp.isPublic && corp.publicMarketData?.marketCap) {
-    const parsedCents = parseMoneyToUsdCents(corp.publicMarketData.marketCap);
-    if (parsedCents > 0n) {
+    const parsed = parseMoneyToUsdBillions(corp.publicMarketData.marketCap);
+    if (parsed > 0) {
       return {
-        valuationCents: parsedCents,
+        valuationUsdB: parsed,
         valuationLabel: corp.publicMarketData.marketCap,
         basisLabel: 'Public Market Cap',
       };
     }
   }
-  const minRevCents = 1200n * CENTS_PER_MILLION; // $1.2B
-  const rawRevCents = parseMoneyToUsdCents(corp.annualRevenue);
-  const revCents = rawRevCents > minRevCents ? rawRevCents : minRevCents;
+  const revUsdB = Math.max(1.2, parseMoneyToUsdBillions(corp.annualRevenue));
   const sectorKey = resolveCanonicalSector(corp.sector).key;
   const revMultiple =
     sectorKey === 'tech-ai'
@@ -200,10 +191,13 @@ export function resolveEffectiveValuationCents(corp: Corporation): {
         : sectorKey === 'industrial-aerospace'
           ? 2.8
           : 2.2;
-  const impliedCents = scaleCentsByRatio(revCents, revMultiple);
-  const formatted = `${formatUsdCentsTrillionOrBillion(impliedCents)} (Implied)`;
+  const implied = roundOne(revUsdB * revMultiple);
+  const formatted =
+    implied >= 1000
+      ? `$${(implied / 1000).toFixed(2)}T (Implied)`
+      : `$${implied.toFixed(1)}B (Implied)`;
   return {
-    valuationCents: impliedCents,
+    valuationUsdB: implied,
     valuationLabel: formatted,
     basisLabel: 'Implied Enterprise Valuation',
   };
@@ -211,11 +205,11 @@ export function resolveEffectiveValuationCents(corp: Corporation): {
 
 interface InternalCorpTrajectory {
   corp: Corporation;
-  currentValuationCents: bigint;
+  currentValuationUsdB: number;
   valuationLabel: string;
   basisLabel: string;
   valuationIndices: number[];
-  monthlyValuationsCents: bigint[];
+  monthlyValuationsUsdB: number[];
   riskScores: number[];
   growth12mPct: number;
   currentRiskScore: number;
@@ -229,8 +223,7 @@ function computeSingleCorpTrajectory(
 ): InternalCorpTrajectory {
   const macro = SECTOR_MACRO_DRIFT[sectorKey];
   const seed = hashStringDeterministic(corp.id);
-  const { valuationCents, valuationLabel, basisLabel } =
-    resolveEffectiveValuationCents(corp);
+  const { valuationUsdB, valuationLabel, basisLabel } = resolveEffectiveValuationUsdB(corp);
   const aggRisk = calculateAggregatedJurisdictionRisk(corp);
   const currentRisk = aggRisk.aggregatedScore;
 
@@ -263,14 +256,12 @@ function computeSingleCorpTrajectory(
   });
 
   const endIndex = valuationIndices[11];
-  const endIndexScaled = BigInt(Math.max(1, Math.round(endIndex * 10)));
-  const janValuationCents =
-    endIndex > 0 ? divRoundHalfUp(valuationCents * 1_000n, endIndexScaled) : valuationCents;
-  const monthlyValuationsCents = valuationIndices.map((idxVal) => {
-    const idxScaled = BigInt(Math.round(idxVal * 10));
-    return divRoundHalfUp(janValuationCents * idxScaled, 1_000n);
-  });
+  const janValuationUsdB = endIndex > 0 ? valuationUsdB / (endIndex / 100) : valuationUsdB;
+  const monthlyValuationsUsdB = valuationIndices.map((idxVal) =>
+    roundOne(janValuationUsdB * (idxVal / 100))
+  );
 
+  // Build 12-month risk trajectory anchored to currentRisk at Dec '26 (idx 11)
   const monthlyCatalysts: Partial<Record<number, string>> = { ...macro.macroCatalysts };
   const timelineEvents = CORPORATION_TIMELINES[corp.id] ?? [];
   for (const ev of timelineEvents) {
@@ -304,15 +295,13 @@ function computeSingleCorpTrajectory(
   const maxSwing = Math.max(...riskScores) - Math.min(...riskScores);
   const riskVolatility12mPts = roundOne(stdDev * 1.65 + maxSwing * 0.35);
 
-  void CENTS_PER_BILLION;
-
   return {
     corp,
-    currentValuationCents: valuationCents,
+    currentValuationUsdB: valuationUsdB,
     valuationLabel,
     basisLabel,
     valuationIndices,
-    monthlyValuationsCents,
+    monthlyValuationsUsdB,
     riskScores,
     growth12mPct: roundOne(valuationIndices[11] - 100),
     currentRiskScore: roundOne(currentRisk),
@@ -321,6 +310,11 @@ function computeSingleCorpTrajectory(
   };
 }
 
+/**
+ * Computes a 12-month historical Sector Performance Trend comparing the selected
+ * corporation against all peers in its canonical primary industry sector across two
+ * analytical lenses: Valuation Growth (indexed to 100) and Sector-Wide Risk Volatility.
+ */
 export function buildSectorPerformanceTrend(
   corporation: Corporation,
   allCorporations: Corporation[]
@@ -329,9 +323,10 @@ export function buildSectorPerformanceTrend(
   const peerCorps = allCorporations.filter(
     (c) => resolveCanonicalSector(c.sector).key === sector.key
   );
-  const effectivePeers = peerCorps.some((c) => c.id === corporation.id)
-    ? peerCorps
-    : [corporation, ...peerCorps];
+  const effectivePeers =
+    peerCorps.some((c) => c.id === corporation.id)
+      ? peerCorps
+      : [corporation, ...peerCorps];
 
   const trajectories = effectivePeers.map((peer) =>
     computeSingleCorpTrajectory(peer, sector.key)
@@ -376,7 +371,7 @@ export function buildSectorPerformanceTrend(
       sectorValuationIndex,
       corpCumulativeGrowthPct: roundOne(corpValIdx - 100),
       sectorCumulativeGrowthPct: roundOne(sectorValuationIndex - 100),
-      corpValuationCents: activeTrajectory.monthlyValuationsCents[idx],
+      corpValuationUsdB: activeTrajectory.monthlyValuationsUsdB[idx],
       corpRiskScore: activeTrajectory.riskScores[idx],
       sectorAvgRisk,
       sectorMinRisk,
@@ -396,7 +391,7 @@ export function buildSectorPerformanceTrend(
       ticker: t.corp.ticker,
       isPublic: t.corp.isPublic,
       isCurrent: t.corp.id === corporation.id,
-      currentValuationCents: t.currentValuationCents,
+      currentValuationUsdB: t.currentValuationUsdB,
       valuationLabel: t.valuationLabel,
       growth12mPct: t.growth12mPct,
       currentRiskScore: t.currentRiskScore,
@@ -412,7 +407,8 @@ export function buildSectorPerformanceTrend(
     points.reduce((sum, pt) => sum + pt.sectorRiskVolatilityPts, 0) / points.length
   );
   const peakPoint = points.reduce(
-    (best, pt) => (pt.sectorRiskVolatilityPts > best.sectorRiskVolatilityPts ? pt : best),
+    (best, pt) =>
+      pt.sectorRiskVolatilityPts > best.sectorRiskVolatilityPts ? pt : best,
     points[0]
   );
 

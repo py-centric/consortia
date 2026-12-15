@@ -1,6 +1,6 @@
-import type { Corporation } from '../types/corporate.ts';
-import { GLOBAL_PEER_CORPORATIONS } from './globalPeerCorporations.ts';
-import { SOUTH_AFRICA_CORPORATIONS } from './southAfricaCorporations.ts';
+import type { Corporation } from '../types/corporate';
+import { GLOBAL_PEER_CORPORATIONS } from './globalPeerCorporations';
+import { SOUTH_AFRICA_CORPORATIONS } from './southAfricaCorporations';
 
 export const INITIAL_CORPORATIONS: Corporation[] = [
   {
@@ -540,7 +540,7 @@ export const INITIAL_CORPORATIONS: Corporation[] = [
     annualRevenue: '¥45.1T ($305B)',
     employees: '380,700',
     description:
-      'Flagship automaker anchoring the Toyota Group vertical keiretsu - an interlocking network of wholly owned vehicle divisions, tier-1 component suppliers, trading houses, and strategic Japanese OEM equity alliances.',
+      'Flagship automaker anchoring the Toyota Group vertical keiretsu-an interlocking network of wholly owned vehicle divisions, tier-1 component suppliers, trading houses, and strategic Japanese OEM equity alliances.',
     rootEntityId: 'toy-root',
     entities: [
       {

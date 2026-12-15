@@ -4,11 +4,11 @@ import type {
   EntityType,
   LayoutMode,
   PositionedNode,
-} from '../types/corporate.ts';
+} from '../types/corporate';
 import {
   computeSectorClusterLayout,
   type SectorClusterGroup,
-} from './sectorClustering.ts';
+} from './sectorClustering';
 
 export interface GraphBounds {
   minX: number;

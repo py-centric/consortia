@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
-import { buildEntityReportData } from './entityReport.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
+import { buildEntityReportData } from './entityReport';
 import {
   buildDossierReferenceCode,
   buildPrintReadyReportHtmlDocument,
   CIRCULATION_PRESETS,
-} from './entityReportPdf.ts';
-import { simulatePolicyImpact } from './impactSimulation.ts';
+} from './entityReportPdf';
+import { simulatePolicyImpact } from './impactSimulation';
 import {
   buildSubsidiaryJvGeoHeatmap,
   classifyRiskIntensityBand,
-} from './subsidiaryGeoHeatmap.ts';
+} from './subsidiaryGeoHeatmap';
 
 test('buildDossierReferenceCode and CIRCULATION_PRESETS generate structured metadata for professional PDF circulation', () => {
   const alphabet = INITIAL_CORPORATIONS.find((c) => c.id === 'alphabet') ?? INITIAL_CORPORATIONS[0];

@@ -1,4 +1,4 @@
-import type { EntityType, RelationshipKind } from '../types/corporate.ts';
+import type { EntityType, RelationshipKind } from '../types/corporate';
 
 export interface EntityVisualSpec {
   label: string;

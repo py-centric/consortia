@@ -1,4 +1,4 @@
-import type { CorporateEdge, CorporateEntity, Corporation } from '../types/corporate.ts';
+import type { CorporateEdge, CorporateEntity, Corporation } from '../types/corporate';
 
 export type GraphColorLens = 'jurisdictional-risk' | 'ownership-concentration';
 

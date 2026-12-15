@@ -1,4 +1,4 @@
-import type { CorporateTimelineEvent } from '../types/corporate.ts';
+import type { CorporateTimelineEvent } from '../types/corporate';
 
 /**
  * Historical corporate timelines for all 10 South African corporate groups.

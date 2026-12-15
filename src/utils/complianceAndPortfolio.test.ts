@@ -1,20 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
-import type { CorporateEntity } from '../types/corporate.ts';
-import { computeEsgPerformance } from './esgPerformance.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
+import type { CorporateEntity } from '../types/corporate';
+import { computeEsgPerformance } from './esgPerformance';
 import {
   buildPortfolioComparison,
-  parseMoneyToUsdCents,
-} from './portfolioComparison.ts';
+  parseMoneyToUsdBillions,
+} from './portfolioComparison';
 import {
   isRegulatoryUpdateLinkedToAlert,
   parseGroundedRegulatoryResponse,
-} from './regulatoryCompliance.ts';
+} from './regulatoryCompliance';
 import {
   screenCorporationSanctions,
   screenEntityAgainstSanctions,
-} from './sanctionsScreening.ts';
+} from './sanctionsScreening';
 
 test('screenEntityAgainstSanctions flags OFAC/EU jurisdiction and alias matches while clearing clean entities', () => {
   const cleanEntity: CorporateEntity = {
@@ -92,17 +92,17 @@ test('parseGroundedRegulatoryResponse parses JSON, attaches safe URLs, rejects u
   );
 });
 
-test('buildPortfolioComparison parses global market caps into USD bigint cents and compares risk & subsidiary distribution', () => {
-  assert.equal(parseMoneyToUsdCents('$2.14T'), 214_000_000_000_000n);
-  assert.equal(parseMoneyToUsdCents('¥36.8T ($242B)'), 24_200_000_000_000n);
-  assert.ok(parseMoneyToUsdCents('€334.2B') > 35_000_000_000_000n);
+test('buildPortfolioComparison parses global market caps into USD billions and compares risk & subsidiary distribution', () => {
+  assert.equal(parseMoneyToUsdBillions('$2.14T'), 2140);
+  assert.equal(parseMoneyToUsdBillions('¥36.8T ($242B)'), 242);
+  assert.ok(parseMoneyToUsdBillions('€334.2B') > 350);
 
   const alphabet = INITIAL_CORPORATIONS.find((c) => c.id === 'alphabet')!;
   const mtn = INITIAL_CORPORATIONS.find((c) => c.id === 'mtn-group')!;
   const cmp = buildPortfolioComparison(alphabet, mtn);
 
-  assert.equal(cmp.corpA.marketCapCents, 214_000_000_000_000n);
-  assert.equal(cmp.corpB.marketCapCents, 1_020_000_000_000n);
+  assert.equal(cmp.corpA.marketCapUsdBillions, 2140);
+  assert.equal(cmp.corpB.marketCapUsdBillions, 10.2);
   assert.ok(cmp.marketCapRatio !== null && cmp.marketCapRatio > 200);
   assert.equal(cmp.lowerRiskName, 'Alphabet');
   assert.equal(cmp.riskAndSubsidiaryChartData.length, 5);

@@ -1,10 +1,10 @@
-import type { Corporation } from '../types/corporate.ts';
+import type { Corporation } from '../types/corporate';
 import {
   classifyNodeColor,
   computeJurisdictionRiskScore,
   computeSubsidiaryRiskProfiles,
   type ColorTierKey,
-} from './graphColoring.ts';
+} from './graphColoring';
 
 export type AggregatedRiskBand = 'low' | 'moderate' | 'elevated';
 

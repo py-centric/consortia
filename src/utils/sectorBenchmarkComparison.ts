@@ -2,8 +2,8 @@ import {
   extractGroundingSources,
   type GroundingSource,
   type RawGroundingChunk,
-} from './newsTicker.ts';
-import type { CanonicalSectorKey } from './pinnedWatchlist.ts';
+} from './newsTicker';
+import type { CanonicalSectorKey } from './pinnedWatchlist';
 
 export type MarketBenchmarkId =
   | 'sp500'

@@ -1,17 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
 import {
   buildSupplyChainFlow,
   classifySupplyChainMedium,
   filterSupplyChainByMedium,
-} from './supplyChainFlow.ts';
+} from './supplyChainFlow';
 import {
   buildGovernanceBenchmarkMatrix,
   MAX_BENCHMARK_CORPS,
   MIN_BENCHMARK_CORPS,
   pickDefaultBenchmarkCorporationIds,
-} from './governanceBenchmark.ts';
+} from './governanceBenchmark';
 
 test('buildSupplyChainFlow provides valid DAG, regional trade partners, and goods/services counts across all corporations', () => {
   assert.ok(INITIAL_CORPORATIONS.length >= 20);

@@ -1,10 +1,5 @@
-import type { Corporation } from '../types/corporate.ts';
-import {
-  CENTS_PER_BILLION,
-  parseScaledDecimalToCents,
-  scaleCentsByRatio,
-} from './moneyMinorUnits.ts';
-import { parseMoneyToUsdCents } from './portfolioComparison.ts';
+import type { Corporation } from '../types/corporate';
+import { parseMoneyToUsdBillions } from './portfolioComparison';
 
 export type MarketLandscapeAxisMetric = 'innovation' | 'resilience';
 
@@ -25,7 +20,7 @@ export interface MarketCompetitorPoint {
   innovationScore: number;
   resilienceScore: number;
   yValue: number;
-  annualRevenueCents: bigint;
+  annualRevenueUsdB: number;
   quadrant: StrategicQuadrantName;
   competitiveNote: string;
 }
@@ -1373,80 +1368,57 @@ export function buildMarketLandscape(
     config?.subjectResilience ??
     Math.round(Math.min(95, Math.max(55, (corporation.publicMarketData?.operatingMarginPct ?? 18) * 1.4 + 55)));
 
-  const subjectRevenueCents = parseMoneyToUsdCents(corporation.annualRevenue);
+  const subjectRevenueUsdB = parseMoneyToUsdBillions(corporation.annualRevenue);
   const subjectShare = corporation.marketSharePct;
 
-  const maxCents = (a: bigint, b: bigint) => (a > b ? a : b);
+  const rawCompetitors: CompetitorSeed[] = config?.competitors ?? [
+    {
+      id: 'comp-fallback-1',
+      name: 'Primary Global Benchmark',
+      shortName: 'Peer Leader',
+      ticker: 'PEER1',
+      marketSharePct: Math.min(85, Math.round(subjectShare * 0.85 * 10) / 10),
+      innovationScore: 78,
+      resilienceScore: 80,
+      annualRevenueUsdB: Math.max(5, subjectRevenueUsdB * 0.9),
+      competitiveNote: 'Leading sector benchmark competing on scale and distribution.',
+    },
+    {
+      id: 'comp-fallback-2',
+      name: 'Digital Challenger',
+      shortName: 'Challenger',
+      ticker: 'CHAL',
+      marketSharePct: Math.max(2, Math.round(subjectShare * 0.45 * 10) / 10),
+      innovationScore: 85,
+      resilienceScore: 68,
+      annualRevenueUsdB: Math.max(2, subjectRevenueUsdB * 0.35),
+      competitiveNote: 'High-velocity digital entrant investing heavily in automation.',
+    },
+    {
+      id: 'comp-fallback-3',
+      name: 'Regional Incumbent Peer',
+      shortName: 'Regional Peer',
+      ticker: 'REGP',
+      marketSharePct: Math.max(4, Math.round(subjectShare * 0.65 * 10) / 10),
+      innovationScore: 70,
+      resilienceScore: 83,
+      annualRevenueUsdB: Math.max(4, subjectRevenueUsdB * 0.65),
+      competitiveNote: 'Established incumbent with entrenched regional distribution.',
+    },
+    {
+      id: 'comp-fallback-4',
+      name: 'Specialized Niche Operator',
+      shortName: 'Niche Peer',
+      ticker: 'NICH',
+      marketSharePct: Math.max(1.5, Math.round(subjectShare * 0.3 * 10) / 10),
+      innovationScore: 74,
+      resilienceScore: 72,
+      annualRevenueUsdB: Math.max(1, subjectRevenueUsdB * 0.2),
+      competitiveNote: 'Focused vertical specialist competing on high-margin segments.',
+    },
+  ];
 
-  const rawCompetitors: Array<Omit<CompetitorSeed, 'annualRevenueUsdB'> & { annualRevenueCents: bigint }> =
-    config?.competitors.map((c) => ({
-      ...c,
-      annualRevenueCents: parseScaledDecimalToCents(c.annualRevenueUsdB, CENTS_PER_BILLION),
-    })) ?? [
-      {
-        id: 'comp-fallback-1',
-        name: 'Primary Global Benchmark',
-        shortName: 'Peer Leader',
-        ticker: 'PEER1',
-        marketSharePct: Math.min(85, Math.round(subjectShare * 0.85 * 10) / 10),
-        innovationScore: 78,
-        resilienceScore: 80,
-        annualRevenueCents: maxCents(
-          5n * CENTS_PER_BILLION,
-          scaleCentsByRatio(subjectRevenueCents, 0.9)
-        ),
-        competitiveNote: 'Leading sector benchmark competing on scale and distribution.',
-      },
-      {
-        id: 'comp-fallback-2',
-        name: 'Digital Challenger',
-        shortName: 'Challenger',
-        ticker: 'CHAL',
-        marketSharePct: Math.max(2, Math.round(subjectShare * 0.45 * 10) / 10),
-        innovationScore: 85,
-        resilienceScore: 68,
-        annualRevenueCents: maxCents(
-          2n * CENTS_PER_BILLION,
-          scaleCentsByRatio(subjectRevenueCents, 0.35)
-        ),
-        competitiveNote: 'High-velocity digital entrant investing heavily in automation.',
-      },
-      {
-        id: 'comp-fallback-3',
-        name: 'Regional Incumbent Peer',
-        shortName: 'Regional Peer',
-        ticker: 'REGP',
-        marketSharePct: Math.max(4, Math.round(subjectShare * 0.65 * 10) / 10),
-        innovationScore: 70,
-        resilienceScore: 83,
-        annualRevenueCents: maxCents(
-          4n * CENTS_PER_BILLION,
-          scaleCentsByRatio(subjectRevenueCents, 0.65)
-        ),
-        competitiveNote: 'Established incumbent with entrenched regional distribution.',
-      },
-      {
-        id: 'comp-fallback-4',
-        name: 'Specialized Niche Operator',
-        shortName: 'Niche Peer',
-        ticker: 'NICH',
-        marketSharePct: Math.max(1.5, Math.round(subjectShare * 0.3 * 10) / 10),
-        innovationScore: 74,
-        resilienceScore: 72,
-        annualRevenueCents: maxCents(
-          1n * CENTS_PER_BILLION,
-          scaleCentsByRatio(subjectRevenueCents, 0.2)
-        ),
-        competitiveNote: 'Focused vertical specialist competing on high-margin segments.',
-      },
-    ];
-
-  const allSeeds: Array<
-    Omit<CompetitorSeed, 'annualRevenueUsdB'> & {
-      annualRevenueCents: bigint;
-      isSubject: boolean;
-    }
-  > = [
+  const allSeeds: Array<CompetitorSeed & { isSubject: boolean }> = [
     {
       id: corporation.id,
       name: corporation.name,
@@ -1457,7 +1429,7 @@ export function buildMarketLandscape(
       marketSharePct: subjectShare,
       innovationScore: subjectInnovation,
       resilienceScore: subjectResilience,
-      annualRevenueCents: subjectRevenueCents,
+      annualRevenueUsdB: subjectRevenueUsdB,
       competitiveNote: config?.subjectNote ?? corporation.description,
     },
     ...rawCompetitors.map((c) => ({ ...c, isSubject: false })),
@@ -1503,7 +1475,7 @@ export function buildMarketLandscape(
       innovationScore: seed.innovationScore,
       resilienceScore: seed.resilienceScore,
       yValue,
-      annualRevenueCents: seed.annualRevenueCents,
+      annualRevenueUsdB: seed.annualRevenueUsdB,
       quadrant: classifyQuadrant(seed.marketSharePct, yValue, xThresholdPct, yThresholdScore),
       competitiveNote: seed.competitiveNote,
     };

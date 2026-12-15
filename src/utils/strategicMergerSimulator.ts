@@ -1,27 +1,21 @@
-import type { CorporateEntity, Corporation } from '../types/corporate.ts';
+import type { CorporateEntity, Corporation } from '../types/corporate';
 import {
   calculateAggregatedJurisdictionRisk,
   classifyAggregatedRiskBand,
-} from './aggregatedRisk.ts';
+} from './aggregatedRisk';
 import {
   classifyMaturityTier,
   computeGovernanceMaturity,
   type GovernanceIndicatorKey,
   type GovernanceMaturityTier,
-} from './governanceMaturity.ts';
-import { computeJurisdictionRiskScore } from './graphColoring.ts';
-import {
-  CENTS_PER_MILLION,
-  centsRatioPct,
-  formatUsdCentsTrillionOrBillion,
-  scaleCentsByRatio,
-} from './moneyMinorUnits.ts';
+} from './governanceMaturity';
+import { computeJurisdictionRiskScore } from './graphColoring';
 import {
   resolveCanonicalSector,
   type CanonicalSectorMeta,
-} from './pinnedWatchlist.ts';
-import { parseMoneyToUsdCents } from './portfolioComparison.ts';
-import { resolveEffectiveValuationCents } from './sectorPerformanceTrend.ts';
+} from './pinnedWatchlist';
+import { parseMoneyToUsdBillions } from './portfolioComparison';
+import { resolveEffectiveValuationUsdB } from './sectorPerformanceTrend';
 
 export type MergerStructureKind =
   | 'full-acquisition'
@@ -79,9 +73,9 @@ export interface MergerPartySnapshot {
   shortName: string;
   ticker: string;
   sector: CanonicalSectorMeta;
-  marketCapCents: bigint;
+  marketCapUsdB: number;
   valuationLabel: string;
-  revenueCents: bigint;
+  revenueUsdB: number;
   revenueLabel: string;
   marketSharePct: number;
   marketShareSegment: string;
@@ -126,9 +120,9 @@ export interface StrategicMergerResult {
   combinedRiskScore: number;
   combinedRiskBandLabel: 'Low Risk' | 'Moderate Risk' | 'High Risk';
   riskDeltaVsAcquirer: number;
-  combinedMarketCapCents: bigint;
+  combinedMarketCapUsdB: number;
   formattedCombinedMarketCap: string;
-  combinedRevenueCents: bigint;
+  combinedRevenueUsdB: number;
   formattedCombinedRevenue: string;
   acquirerEquityWeightPct: number;
   targetEquityWeightPct: number;
@@ -173,8 +167,12 @@ function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
 }
 
-export function formatUsdCentsLabel(cents: bigint): string {
-  return formatUsdCentsTrillionOrBillion(cents);
+export function formatUsdBillionsLabel(usdB: number): string {
+  if (!Number.isFinite(usdB) || usdB <= 0) return '$0.0B';
+  if (usdB >= 1000) {
+    return `$${(usdB / 1000).toFixed(2)}T`;
+  }
+  return `$${usdB.toFixed(1)}B`;
 }
 
 function normalizeInterlockToken(entity: CorporateEntity): string {
@@ -225,13 +223,10 @@ export function simulateStrategicMerger(
   const tgtSector = resolveCanonicalSector(target.sector);
   const isSameSector = acqSector.key === tgtSector.key;
 
-  const acqVal = resolveEffectiveValuationCents(acquirer);
-  const tgtVal = resolveEffectiveValuationCents(target);
-  const minRevCents = 500n * CENTS_PER_MILLION; // $0.5B
-  const parsedAcqRev = parseMoneyToUsdCents(acquirer.annualRevenue);
-  const parsedTgtRev = parseMoneyToUsdCents(target.annualRevenue);
-  const acqRevCents = parsedAcqRev > minRevCents ? parsedAcqRev : minRevCents;
-  const tgtRevCents = parsedTgtRev > minRevCents ? parsedTgtRev : minRevCents;
+  const acqVal = resolveEffectiveValuationUsdB(acquirer);
+  const tgtVal = resolveEffectiveValuationUsdB(target);
+  const acqRevUsdB = Math.max(0.5, parseMoneyToUsdBillions(acquirer.annualRevenue));
+  const tgtRevUsdB = Math.max(0.5, parseMoneyToUsdBillions(target.annualRevenue));
 
   const acqGov = computeGovernanceMaturity(acquirer, allCorporations);
   const tgtGov = computeGovernanceMaturity(target, allCorporations);
@@ -244,9 +239,9 @@ export function simulateStrategicMerger(
     shortName: acquirer.shortName,
     ticker: acquirer.ticker,
     sector: acqSector,
-    marketCapCents: acqVal.valuationCents,
+    marketCapUsdB: acqVal.valuationUsdB,
     valuationLabel: acqVal.valuationLabel,
-    revenueCents: acqRevCents,
+    revenueUsdB: acqRevUsdB,
     revenueLabel: acquirer.annualRevenue,
     marketSharePct: acquirer.marketSharePct,
     marketShareSegment: acquirer.marketShareSegment,
@@ -261,9 +256,9 @@ export function simulateStrategicMerger(
     shortName: target.shortName,
     ticker: target.ticker,
     sector: tgtSector,
-    marketCapCents: tgtVal.valuationCents,
+    marketCapUsdB: tgtVal.valuationUsdB,
     valuationLabel: tgtVal.valuationLabel,
-    revenueCents: tgtRevCents,
+    revenueUsdB: tgtRevUsdB,
     revenueLabel: target.annualRevenue,
     marketSharePct: target.marketSharePct,
     marketShareSegment: target.marketShareSegment,
@@ -275,15 +270,12 @@ export function simulateStrategicMerger(
   // Consolidation stake factor based on deal structure
   const targetConsolidationFactor =
     options.structureKind === 'majority-control' ? 0.65 : 1.0;
-  const consolidatedTgtValCents = scaleCentsByRatio(
-    tgtVal.valuationCents,
-    targetConsolidationFactor
+
+  const totalScaleUsdB = Math.max(
+    1,
+    acqVal.valuationUsdB + tgtVal.valuationUsdB * targetConsolidationFactor
   );
-  const totalScaleCents = acqVal.valuationCents + consolidatedTgtValCents;
-  const rawScaleWeightAcq =
-    totalScaleCents > 0n
-      ? centsRatioPct(acqVal.valuationCents, totalScaleCents, 2) / 100
-      : 0.5;
+  const rawScaleWeightAcq = acqVal.valuationUsdB / totalScaleUsdB;
 
   const acquirerGovernanceWeight =
     options.structureKind === 'merger-of-equals'
@@ -513,8 +505,8 @@ export function simulateStrategicMerger(
   }
 
   // 4. Combined Jurisdiction Risk Score
-  const acqRiskWeight = Number(acqRevCents / CENTS_PER_MILLION);
-  const tgtRiskWeight = Number(tgtRevCents / CENTS_PER_MILLION) * targetConsolidationFactor;
+  const acqRiskWeight = acqRevUsdB;
+  const tgtRiskWeight = tgtRevUsdB * targetConsolidationFactor;
   const rawCombinedRisk =
     (acqRisk.aggregatedScore * acqRiskWeight + tgtRisk.aggregatedScore * tgtRiskWeight) /
     (acqRiskWeight + tgtRiskWeight);
@@ -532,23 +524,20 @@ export function simulateStrategicMerger(
   const combinedRiskBand = classifyAggregatedRiskBand(combinedRiskScore);
   const riskDeltaVsAcquirer = roundOne(combinedRiskScore - acqRisk.aggregatedScore);
 
-  // 5. Combined Scale & Equity Split (bigint minor units)
-  const combinedMarketCapCents =
-    acqVal.valuationCents +
-    scaleCentsByRatio(tgtVal.valuationCents, targetConsolidationFactor);
-  const combinedRevenueCents =
-    acqRevCents + scaleCentsByRatio(tgtRevCents, targetConsolidationFactor);
+  // 5. Combined Scale & Equity Split
+  const combinedMarketCapUsdB = roundOne(
+    acqVal.valuationUsdB + tgtVal.valuationUsdB * targetConsolidationFactor
+  );
+  const combinedRevenueUsdB = roundOne(
+    acqRevUsdB + tgtRevUsdB * targetConsolidationFactor
+  );
 
   const acquirerEquityWeightPct =
     options.structureKind === 'full-acquisition'
       ? 100
       : options.structureKind === 'majority-control'
         ? 65
-        : centsRatioPct(
-            acqVal.valuationCents,
-            acqVal.valuationCents + tgtVal.valuationCents,
-            1
-          );
+        : roundOne((acqVal.valuationUsdB / (acqVal.valuationUsdB + tgtVal.valuationUsdB)) * 100);
   const targetEquityWeightPct = roundOne(100 - acquirerEquityWeightPct);
 
   const combinedEntityName =
@@ -602,10 +591,10 @@ export function simulateStrategicMerger(
     combinedRiskScore,
     combinedRiskBandLabel: combinedRiskBand.bandLabel,
     riskDeltaVsAcquirer,
-    combinedMarketCapCents,
-    formattedCombinedMarketCap: formatUsdCentsLabel(combinedMarketCapCents),
-    combinedRevenueCents,
-    formattedCombinedRevenue: formatUsdCentsLabel(combinedRevenueCents),
+    combinedMarketCapUsdB,
+    formattedCombinedMarketCap: formatUsdBillionsLabel(combinedMarketCapUsdB),
+    combinedRevenueUsdB,
+    formattedCombinedRevenue: formatUsdBillionsLabel(combinedRevenueUsdB),
     acquirerEquityWeightPct,
     targetEquityWeightPct,
     projectedStructure: {

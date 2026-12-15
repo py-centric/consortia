@@ -1,4 +1,4 @@
-import type { Corporation } from '../types/corporate.ts';
+import type { Corporation } from '../types/corporate';
 
 export const SOUTH_AFRICA_CORPORATIONS: Corporation[] = [
   // 1. Naspers / Prosus Group

@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
 import {
   buildEntityLogoPrompt,
   extractEntityMonogram,
   shouldGeneratePlaceholderLogo,
-} from './entityLogoGenerator.ts';
+} from './entityLogoGenerator';
 import {
   matchAlertToCorporationEntity,
   mergeStreamedComplianceAlerts,
   parseGroundedComplianceAlertsResponse,
-} from './complianceAlertsStream.ts';
+} from './complianceAlertsStream';
 
 test('buildEntityLogoPrompt embeds entity name and sector cleanly', () => {
   const prompt = buildEntityLogoPrompt({

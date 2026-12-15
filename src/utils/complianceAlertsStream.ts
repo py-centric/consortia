@@ -1,10 +1,10 @@
-import type { Corporation } from '../types/corporate.ts';
+import type { Corporation } from '../types/corporate';
 import {
   extractGroundingSources,
   sanitizeHttpUrl,
   type GroundingSource,
   type RawGroundingChunk,
-} from './newsTicker.ts';
+} from './newsTicker';
 
 export type ComplianceAlertSeverity = 'critical' | 'material' | 'routine';
 
@@ -115,7 +115,7 @@ function parseBulletFallback(rawText: string): Array<Record<string, unknown>> {
     .filter((l) => l.length >= 20);
 
   return lines.slice(0, 6).map((line) => {
-    const parts = line.split(/\s+[ - --]\s+/);
+    const parts = line.split(/\s+[---]\s+/);
     const title = (parts[0] ?? line).replace(/\*\*/g, '').trim();
     const summary = parts.slice(1).join(' - ').replace(/\*\*/g, '').trim();
     return {

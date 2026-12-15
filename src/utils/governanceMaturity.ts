@@ -1,5 +1,5 @@
-import type { Corporation } from '../types/corporate.ts';
-import { calculateAggregatedJurisdictionRisk } from './aggregatedRisk.ts';
+import type { Corporation } from '../types/corporate';
+import { calculateAggregatedJurisdictionRisk } from './aggregatedRisk';
 
 export type GovernanceIndicatorKey =
   | 'boardDiversity'

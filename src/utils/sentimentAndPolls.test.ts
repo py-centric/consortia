@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
 import {
   analyzeHeadlineSentiment,
   buildGovernanceSentimentTrend,
-} from './governanceSentiment.ts';
-import type { CorporateNewsItem } from './newsTicker.ts';
+} from './governanceSentiment';
+import type { CorporateNewsItem } from './newsTicker';
 import {
   computePollWithUserVote,
   getPollsForCorporation,
   VOTER_PERSONAS,
-} from './opinionPolls.ts';
+} from './opinionPolls';
 
 describe('Governance Sentiment Analysis & 30-Day Trend', () => {
   it('scores positive governance and capital return headlines above zero', () => {

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
-import { parseGroundedNewsResponse, sanitizeHttpUrl } from './newsTicker.ts';
-import { computeStakeholderInfluence } from './stakeholderInfluence.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
+import { parseGroundedNewsResponse, sanitizeHttpUrl } from './newsTicker';
+import { computeStakeholderInfluence } from './stakeholderInfluence';
 
 test('computeStakeholderInfluence computes bounded 5-axis scores and 100% shares for all corporations', () => {
   for (const corp of INITIAL_CORPORATIONS) {

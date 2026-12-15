@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
 import {
   normalizeNewsCategory,
   parseGroundedNewsResponse,
-} from './newsTicker.ts';
+} from './newsTicker';
 import {
   CANONICAL_SECTORS,
   countPinnedMatches,
@@ -15,11 +15,11 @@ import {
   togglePinnedCorporation,
   togglePinnedSector,
   type PinnedWatchlistState,
-} from './pinnedWatchlist.ts';
+} from './pinnedWatchlist';
 import {
   extractVoiceQueryAndIntent,
   resolveVoiceSearchCommand,
-} from './voiceCommandMatcher.ts';
+} from './voiceCommandMatcher';
 
 test('voiceCommandMatcher strips spoken command prefixes and detects intent hints', () => {
   const switchCmd = extractVoiceQueryAndIntent('Please switch to SoftBank Group.');

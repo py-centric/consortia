@@ -1,5 +1,5 @@
-import type { CorporateEntity, Corporation } from '../types/corporate.ts';
-import { resolveEntityCountry } from './geospatialHeatmap.ts';
+import type { CorporateEntity, Corporation } from '../types/corporate';
+import { resolveEntityCountry } from './geospatialHeatmap';
 
 export type AgencyId = 'imf' | 'oecd' | 'fatf' | 'fsb';
 

@@ -1,5 +1,5 @@
-import type { CorporateEntity, Corporation, InterlockGroup } from '../types/corporate.ts';
-import { computeGlobalInterlocks, findShortestPath } from './graphQueries.ts';
+import type { CorporateEntity, Corporation, InterlockGroup } from '../types/corporate';
+import { computeGlobalInterlocks, findShortestPath } from './graphQueries';
 
 export type InterlockStrengthTier = 'none' | 'low' | 'moderate' | 'strong' | 'direct';
 

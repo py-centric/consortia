@@ -19,8 +19,11 @@ export type WorkspaceView =
   | 'summary'
   | 'timeline'
   | 'investors'
+  | 'ipo-calendar'
+  | 'offices'
   | 'directory'
-  | 'interlocks';
+  | 'interlocks'
+  | 'conflict-watch';
 
 export type CurrencyCode = 'ZAR' | 'USD' | 'EUR' | 'GBP' | 'JPY' | 'KRW' | 'CAD';
 

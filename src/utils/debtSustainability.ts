@@ -1,17 +1,8 @@
-import type { Corporation } from '../types/corporate.ts';
+import type { Corporation } from '../types/corporate';
 import {
   CORPORATION_LEVERAGE_DATA,
   type LeverageScenario,
-} from './financialLeverage.ts';
-import {
-  CENTS_PER_MILLION,
-  centsRatio,
-  centsRatioPct,
-  divRoundHalfUp,
-  formatDebtCentsValue,
-  parseLocalCurrencyToCents,
-  scaleCentsByRatio,
-} from './moneyMinorUnits.ts';
+} from './financialLeverage';
 
 export type DebtSustainabilityScenario = 'baseline' | 'stress';
 
@@ -19,17 +10,17 @@ export type RefinancingBand = 'ample' | 'adequate' | 'tight';
 
 export interface DebtMaturityYearPoint {
   year: string;
-  /** Short-term facilities, commercial paper & revolving credit draws (integer minor-unit cents) */
-  revolvingShortTermCents: bigint;
-  /** Senior unsecured notes, Eurobonds & corporate debentures (integer minor-unit cents) */
-  seniorBondsCents: bigint;
-  /** Syndicated term loans, project debt & IFRS 16 lease liabilities (integer minor-unit cents) */
-  termLoansLeasesCents: bigint;
-  /** Sum of the 3 stacked maturity tranches for the year (integer minor-unit cents) */
-  totalMaturingCents: bigint;
-  /** Cash, marketable securities & committed undrawn credit lines available (integer minor-unit cents) */
-  availableLiquidityCents: bigint;
-  /** Liquidity Coverage Ratio = availableLiquidityCents / totalMaturingCents (x) */
+  /** Short-term facilities, commercial paper & revolving credit draws */
+  revolvingShortTerm: number;
+  /** Senior unsecured notes, Eurobonds & corporate debentures */
+  seniorBonds: number;
+  /** Syndicated term loans, project debt & IFRS 16 lease liabilities */
+  termLoansLeases: number;
+  /** Sum of the 3 stacked maturity tranches for the year */
+  totalMaturing: number;
+  /** Cash, marketable securities & committed undrawn credit lines available */
+  availableLiquidity: number;
+  /** Liquidity Coverage Ratio = availableLiquidity / totalMaturing (x) */
   liquidityRatio: number;
   /** Current Assets / Current Liabilities ratio (x) */
   currentRatio: number;
@@ -46,13 +37,13 @@ export interface DebtSustainabilityProfile {
   currencyPrefix: string;
   unitSuffix: 'B' | 'T';
   creditRating: string;
-  totalDebtCents: bigint;
+  totalDebtNumeric: number;
   totalDebtFormatted: string;
-  fiveYearMaturingTotalCents: bigint;
+  fiveYearMaturingTotal: number;
   fiveYearShareOfDebtPct: number;
-  beyondFiveYearResidualCents: bigint;
+  beyondFiveYearResidual: number;
   peakMaturityYear: string;
-  peakMaturityAmountCents: bigint;
+  peakMaturityAmount: number;
   avgLiquidityRatio: number;
   minLiquidityRatio: number;
   minLiquidityYear: string;
@@ -66,18 +57,27 @@ export interface DebtSustainabilityProfile {
 
 export function parseCurrencyAmount(formatted: string): {
   currencyPrefix: string;
-  amountCents: bigint;
+  value: number;
   unitSuffix: 'B' | 'T';
 } {
-  return parseLocalCurrencyToCents(formatted);
+  const trimmed = formatted.trim();
+  const match = trimmed.match(/^([^\d.-]*)([\d,.]+)\s*([BT])/i);
+  if (!match) {
+    return { currencyPrefix: '$', value: 25.0, unitSuffix: 'B' };
+  }
+  const currencyPrefix = match[1] || '$';
+  const value = Number(match[2].replace(/,/g, '')) || 25.0;
+  const unitSuffix = match[3].toUpperCase() === 'T' ? 'T' : 'B';
+  return { currencyPrefix, value, unitSuffix };
 }
 
 export function formatDebtValue(
-  amountCents: bigint,
+  value: number,
   currencyPrefix: string,
   unitSuffix: 'B' | 'T'
 ): string {
-  return formatDebtCentsValue(amountCents, currencyPrefix, unitSuffix);
+  const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  return `${currencyPrefix}${value.toFixed(digits)}${unitSuffix}`;
 }
 
 function classifyRefinancingBand(liquidityRatio: number): {
@@ -303,66 +303,48 @@ export function buildDebtSustainabilityProfile(
     note: `Projected 5-year debt maturity ladder and liquidity coverage for ${corporation.shortName}.`,
   };
 
-  const totalDebtCents = parsed.amountCents;
+  const totalDebt = parsed.value;
   const isStress = scenario === 'stress';
   const scenarioFactor: LeverageScenario = isStress ? 'rate-shock' : 'reported';
   void scenarioFactor;
 
-  const baseLiquidityPoolCents = scaleCentsByRatio(
-    totalDebtCents,
-    template.baseLiquidityToDebt * (isStress ? 0.85 : 1.0)
-  );
+  const baseLiquidityPool =
+    totalDebt * template.baseLiquidityToDebt * (isStress ? 0.85 : 1.0);
 
-  let fiveYearMaturingTotalCents = 0n;
+  let fiveYearMaturingTotal = 0;
   let peakMaturityYear = '2027';
-  let peakMaturityAmountCents = -1n;
+  let peakMaturityAmount = -1;
   let minLiquidityRatio = Number.POSITIVE_INFINITY;
   let minLiquidityYear = '2027';
   let liquidityRatioSum = 0;
 
-  const minTrancheCents = 10n * CENTS_PER_MILLION; // $10M floor
-  const minLiquidityCents = 50n * CENTS_PER_MILLION; // $50M floor
-
   const years: DebtMaturityYearPoint[] = YEARS.map((year, idx) => {
+    // Under stress (+200 bps), near-term floating/revolving obligations expand slightly
     const stressMultiplier = isStress ? (idx <= 1 ? 1.12 : 1.06) : 1.0;
-    const rawAnnualTotalCents = scaleCentsByRatio(
-      totalDebtCents,
-      template.yearShares[idx] * stressMultiplier
-    );
+    const rawAnnualTotal = totalDebt * template.yearShares[idx] * stressMultiplier;
 
+    // Shape tranche proportions realistically across horizon:
+    // near years carry heavier short-term/revolver share; outer years carry heavier senior bonds
     const stBias = Math.max(0.06, template.trancheMix[0] + (1.5 - idx) * 0.045);
     const bondBias = Math.max(0.15, template.trancheMix[1] + (idx - 1.5) * 0.035);
     const termBias = Math.max(0.08, template.trancheMix[2] + (1 - Math.abs(idx - 2)) * 0.01);
     const weightSum = stBias + bondBias + termBias;
 
-    const stWeightPpm = BigInt(Math.round((stBias / weightSum) * 1_000_000));
-    const bondWeightPpm = BigInt(Math.round((bondBias / weightSum) * 1_000_000));
+    const roundAmt = (val: number) => Math.round(val * 100) / 100;
 
-    const revolvingShortTermCents = divRoundHalfUp(
-      rawAnnualTotalCents * stWeightPpm,
-      1_000_000n
+    const revolvingShortTerm = roundAmt((rawAnnualTotal * stBias) / weightSum);
+    const seniorBonds = roundAmt((rawAnnualTotal * bondBias) / weightSum);
+    const termLoansLeases = roundAmt(
+      Math.max(0.01, rawAnnualTotal - revolvingShortTerm - seniorBonds)
     );
-    const seniorBondsCents = divRoundHalfUp(
-      rawAnnualTotalCents * bondWeightPpm,
-      1_000_000n
-    );
-    const residualTermCents =
-      rawAnnualTotalCents - revolvingShortTermCents - seniorBondsCents;
-    const termLoansLeasesCents =
-      residualTermCents > minTrancheCents ? residualTermCents : minTrancheCents;
-    const totalMaturingCents =
-      revolvingShortTermCents + seniorBondsCents + termLoansLeasesCents;
+    const totalMaturing = roundAmt(revolvingShortTerm + seniorBonds + termLoansLeases);
 
+    // Available liquidity evolves smoothly across 5-year window based on retained cash flow trajectory
     const trajectoryDrift = isStress ? 1 - idx * 0.035 : 1 + idx * 0.03;
-    const scaledLiquidity = scaleCentsByRatio(baseLiquidityPoolCents, trajectoryDrift);
-    const availableLiquidityCents =
-      scaledLiquidity > minLiquidityCents ? scaledLiquidity : minLiquidityCents;
+    const availableLiquidity = roundAmt(Math.max(0.05, baseLiquidityPool * trajectoryDrift));
 
-    const liquidityRatio = centsRatio(
-      availableLiquidityCents,
-      totalMaturingCents > 0n ? totalMaturingCents : 1n,
-      2
-    );
+    const liquidityRatio =
+      Math.round((availableLiquidity / Math.max(0.01, totalMaturing)) * 100) / 100;
 
     const ratioDrift = isStress ? -0.14 - idx * 0.025 : idx * 0.035;
     const currentRatio =
@@ -372,11 +354,11 @@ export function buildDebtSustainabilityProfile(
 
     const bandMeta = classifyRefinancingBand(liquidityRatio);
 
-    fiveYearMaturingTotalCents += totalMaturingCents;
+    fiveYearMaturingTotal += totalMaturing;
     liquidityRatioSum += liquidityRatio;
 
-    if (totalMaturingCents > peakMaturityAmountCents) {
-      peakMaturityAmountCents = totalMaturingCents;
+    if (totalMaturing > peakMaturityAmount) {
+      peakMaturityAmount = totalMaturing;
       peakMaturityYear = year;
     }
     if (liquidityRatio < minLiquidityRatio) {
@@ -386,11 +368,11 @@ export function buildDebtSustainabilityProfile(
 
     return {
       year,
-      revolvingShortTermCents,
-      seniorBondsCents,
-      termLoansLeasesCents,
-      totalMaturingCents,
-      availableLiquidityCents,
+      revolvingShortTerm,
+      seniorBonds,
+      termLoansLeases,
+      totalMaturing,
+      availableLiquidity,
       liquidityRatio,
       currentRatio,
       quickRatio,
@@ -399,14 +381,15 @@ export function buildDebtSustainabilityProfile(
     };
   });
 
+  fiveYearMaturingTotal = Math.round(fiveYearMaturingTotal * 100) / 100;
   const fiveYearShareOfDebtPct = Math.min(
     100,
-    centsRatioPct(fiveYearMaturingTotalCents, totalDebtCents > 0n ? totalDebtCents : 1n, 1)
+    Math.round((fiveYearMaturingTotal / Math.max(0.01, totalDebt)) * 1000) / 10
   );
-  const beyondFiveYearResidualCents =
-    totalDebtCents > fiveYearMaturingTotalCents
-      ? totalDebtCents - fiveYearMaturingTotalCents
-      : 0n;
+  const beyondFiveYearResidual = Math.max(
+    0,
+    Math.round((totalDebt - fiveYearMaturingTotal) * 100) / 100
+  );
   const avgLiquidityRatio = Math.round((liquidityRatioSum / years.length) * 100) / 100;
   minLiquidityRatio = Math.round(minLiquidityRatio * 100) / 100;
 
@@ -427,14 +410,13 @@ export function buildDebtSustainabilityProfile(
     currencyPrefix: parsed.currencyPrefix,
     unitSuffix: parsed.unitSuffix,
     creditRating: lev?.creditRating ?? 'BBB',
-    totalDebtCents,
-    totalDebtFormatted:
-      lev?.totalDebt ?? formatDebtValue(totalDebtCents, parsed.currencyPrefix, parsed.unitSuffix),
-    fiveYearMaturingTotalCents,
+    totalDebtNumeric: totalDebt,
+    totalDebtFormatted: lev?.totalDebt ?? formatDebtValue(totalDebt, parsed.currencyPrefix, parsed.unitSuffix),
+    fiveYearMaturingTotal,
     fiveYearShareOfDebtPct,
-    beyondFiveYearResidualCents,
+    beyondFiveYearResidual,
     peakMaturityYear,
-    peakMaturityAmountCents,
+    peakMaturityAmount,
     avgLiquidityRatio,
     minLiquidityRatio,
     minLiquidityYear,

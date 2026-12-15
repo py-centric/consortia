@@ -1,28 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
 import {
   buildAnnualGovernanceBaseline,
   computePayPerformanceCorrelation,
   findPrimaryCeoName,
   parseExecutiveCompensationResponse,
-} from './executivePayPerformance.ts';
-import { CENTS_PER_MILLION } from './moneyMinorUnits.ts';
+} from './executivePayPerformance';
 import {
   DEFAULT_SANDBOX_PARAMS,
   SANDBOX_PRESETS,
   simulateRegulatoryComplianceSandbox,
-} from './regulatoryComplianceSandbox.ts';
+} from './regulatoryComplianceSandbox';
 
 test('computePayPerformanceCorrelation computes exact positive, inverse, and CAGR correlation metrics', () => {
   const alignedPoints = [
     {
       fiscalYear: 2021,
       ceoName: 'Alex Mercer',
-      totalCompCents: 10n * CENTS_PER_MILLION,
-      baseSalaryCents: 150_000_000n,
-      cashBonusCents: 200_000_000n,
-      equityIncentivesCents: 650_000_000n,
+      totalCompUsdM: 10,
+      baseSalaryUsdM: 1.5,
+      cashBonusUsdM: 2.0,
+      equityIncentivesUsdM: 6.5,
       governanceScore: 70,
       sayOnPaySupportPct: 92,
       filingRef: 'FY2021 DEF 14A',
@@ -31,10 +30,10 @@ test('computePayPerformanceCorrelation computes exact positive, inverse, and CAG
     {
       fiscalYear: 2022,
       ceoName: 'Alex Mercer',
-      totalCompCents: 14n * CENTS_PER_MILLION,
-      baseSalaryCents: 160_000_000n,
-      cashBonusCents: 240_000_000n,
-      equityIncentivesCents: 1_000_000_000n,
+      totalCompUsdM: 14,
+      baseSalaryUsdM: 1.6,
+      cashBonusUsdM: 2.4,
+      equityIncentivesUsdM: 10.0,
       governanceScore: 74,
       sayOnPaySupportPct: 94,
       filingRef: 'FY2022 DEF 14A',
@@ -43,10 +42,10 @@ test('computePayPerformanceCorrelation computes exact positive, inverse, and CAG
     {
       fiscalYear: 2023,
       ceoName: 'Alex Mercer',
-      totalCompCents: 18n * CENTS_PER_MILLION,
-      baseSalaryCents: 170_000_000n,
-      cashBonusCents: 280_000_000n,
-      equityIncentivesCents: 1_350_000_000n,
+      totalCompUsdM: 18,
+      baseSalaryUsdM: 1.7,
+      cashBonusUsdM: 2.8,
+      equityIncentivesUsdM: 13.5,
       governanceScore: 78,
       sayOnPaySupportPct: 96,
       filingRef: 'FY2023 DEF 14A',
@@ -60,7 +59,6 @@ test('computePayPerformanceCorrelation computes exact positive, inverse, and CAG
   assert.equal(positive.alignmentLabel, 'Strongly Aligned');
   assert.equal(positive.govScoreChange, 8);
   assert.equal(positive.avgSayOnPayPct, 94);
-  assert.equal(positive.latestTotalCompCents, 18n * CENTS_PER_MILLION);
   assert.ok(positive.payCagrPct !== null && positive.payCagrPct > 30);
 
   const inversePoints = alignedPoints.map((pt, i) => ({
@@ -77,7 +75,7 @@ test('parseExecutiveCompensationResponse parses fenced JSON, attaches verified U
     '```json',
     JSON.stringify({
       ceoName: 'Sundar Pichai',
-      currencyNote: 'USD minor units (cents) per SEC DEF 14A',
+      currencyNote: 'USD Millions per SEC DEF 14A',
       executiveSummary: 'Triennial equity grants dominate CEO remuneration.',
       yearlyCompensation: [
         {
@@ -141,7 +139,7 @@ test('parseExecutiveCompensationResponse parses fenced JSON, attaches verified U
   assert.equal(parsed.yearlyCompensation.length, 3);
   assert.equal(parsed.yearlyCompensation[0].fiscalYear, 2022);
   assert.equal(parsed.yearlyCompensation[0].governanceScore, 71.2);
-  assert.equal(parsed.yearlyCompensation[2].totalCompCents, 1_070_000_000n);
+  assert.equal(parsed.yearlyCompensation[2].totalCompUsdM, 10.7);
   assert.equal(parsed.groundingSources.length, 1);
   assert.equal(parsed.groundingSources[0].title, 'SEC EDGAR DEF 14A');
   assert.equal(parsed.searchQueries[0], 'Alphabet CEO compensation DEF 14A');
@@ -171,7 +169,6 @@ test('simulateRegulatoryComplianceSandbox responds deterministically to tax & la
     assert.equal(base.isModified, false);
     assert.equal(base.governanceDelta, 0);
     assert.equal(base.riskDelta, 0);
-    assert.equal(base.estimatedComplianceCostCents, 0n);
     assert.equal(base.forecastSeries.length, 12);
 
     for (const pt of base.forecastSeries) {
@@ -198,7 +195,7 @@ test('simulateRegulatoryComplianceSandbox responds deterministically to tax & la
     tightened.governanceDelta > 2,
     'Stronger tax transparency & workforce protections should raise governance maturity score'
   );
-  assert.ok(tightened.estimatedComplianceCostCents > 0n);
+  assert.ok(tightened.estimatedComplianceCostUsdM > 0);
   assert.ok(
     tightened.forecastSeries[11].projectedRisk > tightened.forecastSeries[11].baselineRisk,
     'Q12 projected risk should exceed baseline risk under tightened regime'

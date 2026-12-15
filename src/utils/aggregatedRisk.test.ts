@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
-import type { Corporation } from '../types/corporate.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
+import type { Corporation } from '../types/corporate';
 import {
   calculateAggregatedJurisdictionRisk,
   calculateAllCorporationsRisk,
-} from './aggregatedRisk.ts';
+} from './aggregatedRisk';
 
 test('calculateAllCorporationsRisk satisfies normalized weight and weighted-sum invariants across all corporations', () => {
   const scores = calculateAllCorporationsRisk(INITIAL_CORPORATIONS);

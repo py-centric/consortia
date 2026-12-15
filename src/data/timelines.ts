@@ -1,13 +1,13 @@
-import type { CorporateTimelineEvent } from '../types/corporate.ts';
+import type { CorporateTimelineEvent } from '../types/corporate';
 import {
   GLOBAL_PEER_TIMELINES,
   GLOBAL_PEER_UPCOMING_EVENTS,
-} from './globalPeerCorporations.ts';
-import { HISTORICAL_MA_TRANSACTIONS, inferMaDetails } from './maTransactions.ts';
+} from './globalPeerCorporations';
+import { HISTORICAL_MA_TRANSACTIONS, inferMaDetails } from './maTransactions';
 import {
   SOUTH_AFRICA_TIMELINES,
   UPCOMING_CORPORATE_EVENTS,
-} from './southAfricaTimelines.ts';
+} from './southAfricaTimelines';
 
 export { UPCOMING_CORPORATE_EVENTS };
 

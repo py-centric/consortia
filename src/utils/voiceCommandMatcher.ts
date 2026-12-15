@@ -1,5 +1,5 @@
-import type { CorporateEntity, Corporation } from '../types/corporate.ts';
-import type { PolicyToggleKey } from './impactSimulation.ts';
+import type { CorporateEntity, Corporation } from '../types/corporate';
+import type { PolicyToggleKey } from './impactSimulation';
 
 export type VoiceImpactOperation =
   | 'enable'

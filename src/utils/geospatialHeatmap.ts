@@ -1,5 +1,5 @@
-import type { CorporateEntity, Corporation } from '../types/corporate.ts';
-import { classifyNodeColor } from './graphColoring.ts';
+import type { CorporateEntity, Corporation } from '../types/corporate';
+import { classifyNodeColor } from './graphColoring';
 
 export type RiskLevelKey = 'risk-low' | 'risk-moderate' | 'risk-elevated';
 

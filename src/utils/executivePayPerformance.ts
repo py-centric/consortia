@@ -1,20 +1,14 @@
-import type { Corporation } from '../types/corporate.ts';
-import { computeGovernanceMaturity } from './governanceMaturity.ts';
-import {
-  CENTS_PER_MILLION,
-  applyBpsToCents,
-  divRoundHalfUp,
-  parseScaledDecimalToCents,
-} from './moneyMinorUnits.ts';
-import type { GroundingSource, RawGroundingChunk } from './newsTicker.ts';
+import type { Corporation } from '../types/corporate';
+import { computeGovernanceMaturity } from './governanceMaturity';
+import type { GroundingSource, RawGroundingChunk } from './newsTicker';
 
 export interface ExecutivePayYearPoint {
   fiscalYear: number;
   ceoName: string;
-  totalCompCents: bigint;
-  baseSalaryCents: bigint;
-  cashBonusCents: bigint;
-  equityIncentivesCents: bigint;
+  totalCompUsdM: number;
+  baseSalaryUsdM: number;
+  cashBonusUsdM: number;
+  equityIncentivesUsdM: number;
   governanceScore: number;
   sayOnPaySupportPct: number | null;
   filingRef: string;
@@ -24,8 +18,8 @@ export interface ExecutivePayYearPoint {
 export interface PayPerformanceCorrelationMetrics {
   pearsonR: number | null;
   rSquared: number | null;
-  slopePerGovPointCents: bigint | null;
-  interceptCents: bigint | null;
+  slopePerGovPoint: number | null;
+  interceptUsdM: number | null;
   alignmentLabel:
     | 'Strongly Aligned'
     | 'Moderately Aligned'
@@ -33,11 +27,11 @@ export interface PayPerformanceCorrelationMetrics {
     | 'Decoupled / Inverse'
     | 'Insufficient Data';
   alignmentTone: 'emerald' | 'indigo' | 'amber' | 'rose' | 'slate';
-  latestTotalCompCents: bigint | null;
+  latestTotalCompUsdM: number | null;
   payCagrPct: number | null;
   govScoreChange: number | null;
   avgSayOnPayPct: number | null;
-  payPerGovPointCents: bigint | null;
+  payPerGovPointUsdM: number | null;
 }
 
 export interface ExecutiveCompensationResponse {
@@ -72,12 +66,6 @@ function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
 }
 
-function clampBigint(val: bigint, min: bigint, max: bigint): bigint {
-  if (val < min) return min;
-  if (val > max) return max;
-  return val;
-}
-
 function roundTo(val: number, decimals = 2): number {
   const factor = Math.pow(10, decimals);
   return Math.round(val * factor) / factor;
@@ -92,36 +80,6 @@ function sanitizeNumber(raw: unknown, min: number, max: number): number | null {
     const parsed = Number.parseFloat(cleaned);
     if (Number.isFinite(parsed)) {
       return clamp(parsed, min, max);
-    }
-  }
-  return null;
-}
-
-function sanitizeCompCents(
-  rawCents: unknown,
-  rawUsdM: unknown,
-  minCents: bigint,
-  maxCents: bigint
-): bigint | null {
-  if (typeof rawCents === 'bigint') {
-    return clampBigint(rawCents, minCents, maxCents);
-  }
-  if (typeof rawCents === 'string' && /^-?\d+n?$/.test(rawCents.trim())) {
-    const val = BigInt(rawCents.trim().replace(/n$/, ''));
-    return clampBigint(val, minCents, maxCents);
-  }
-  if (typeof rawCents === 'number' && Number.isFinite(rawCents)) {
-    return clampBigint(BigInt(Math.round(rawCents)), minCents, maxCents);
-  }
-  if (typeof rawUsdM === 'number' && Number.isFinite(rawUsdM)) {
-    const parsed = parseScaledDecimalToCents(rawUsdM, CENTS_PER_MILLION);
-    return clampBigint(parsed, minCents, maxCents);
-  }
-  if (typeof rawUsdM === 'string') {
-    const cleaned = rawUsdM.replace(/[$,%\s,]/g, '').replace(/m$/i, '');
-    if (/^[+-]?\d+(?:\.\d+)?$/.test(cleaned)) {
-      const parsed = parseScaledDecimalToCents(cleaned, CENTS_PER_MILLION);
-      return clampBigint(parsed, minCents, maxCents);
     }
   }
   return null;
@@ -177,25 +135,24 @@ export function computePayPerformanceCorrelation(
     return {
       pearsonR: null,
       rSquared: null,
-      slopePerGovPointCents: null,
-      interceptCents: null,
+      slopePerGovPoint: null,
+      interceptUsdM: null,
       alignmentLabel: 'Insufficient Data',
       alignmentTone: 'slate',
-      latestTotalCompCents: null,
+      latestTotalCompUsdM: null,
       payCagrPct: null,
       govScoreChange: null,
       avgSayOnPayPct: null,
-      payPerGovPointCents: null,
+      payPerGovPointUsdM: null,
     };
   }
 
   const latest = sorted[sorted.length - 1];
   const earliest = sorted[0];
-  const latestTotalCompCents = latest.totalCompCents;
-  const govScaled = BigInt(Math.round(latest.governanceScore * 10));
-  const payPerGovPointCents =
-    govScaled > 0n
-      ? divRoundHalfUp(latest.totalCompCents * 10n, govScaled)
+  const latestTotalCompUsdM = roundTo(latest.totalCompUsdM, 2);
+  const payPerGovPointUsdM =
+    latest.governanceScore > 0
+      ? roundTo(latest.totalCompUsdM / latest.governanceScore, 3)
       : null;
 
   const sayOnPayVals = sorted
@@ -208,16 +165,8 @@ export function computePayPerformanceCorrelation(
 
   const yearSpan = Math.max(0, latest.fiscalYear - earliest.fiscalYear);
   const payCagrPct =
-    yearSpan >= 1 && earliest.totalCompCents > 0n
-      ? roundTo(
-          (Math.pow(
-            Number(latest.totalCompCents) / Number(earliest.totalCompCents),
-            1 / yearSpan
-          ) -
-            1) *
-            100,
-          1
-        )
+    yearSpan >= 1 && earliest.totalCompUsdM > 0
+      ? roundTo((Math.pow(latest.totalCompUsdM / earliest.totalCompUsdM, 1 / yearSpan) - 1) * 100, 1)
       : null;
   const govScoreChange =
     sorted.length >= 2
@@ -228,44 +177,40 @@ export function computePayPerformanceCorrelation(
     return {
       pearsonR: null,
       rSquared: null,
-      slopePerGovPointCents: null,
-      interceptCents: null,
+      slopePerGovPoint: null,
+      interceptUsdM: null,
       alignmentLabel: 'Insufficient Data',
       alignmentTone: 'slate',
-      latestTotalCompCents,
+      latestTotalCompUsdM,
       payCagrPct,
       govScoreChange,
       avgSayOnPayPct,
-      payPerGovPointCents,
+      payPerGovPointUsdM,
     };
   }
 
   const n = sorted.length;
   const xs = sorted.map((p) => p.governanceScore);
-  const sumYCents = sorted.reduce((s, p) => s + p.totalCompCents, 0n);
-  const meanYCents = divRoundHalfUp(sumYCents, BigInt(n));
+  const ys = sorted.map((p) => p.totalCompUsdM);
   const meanX = xs.reduce((s, x) => s + x, 0) / n;
+  const meanY = ys.reduce((s, y) => s + y, 0) / n;
 
-  // Dimensionless correlation metrics and integer-cent linear regression slope
   let covXY = 0;
   let varX = 0;
   let varY = 0;
   for (let i = 0; i < n; i++) {
     const dx = xs[i] - meanX;
-    const dyUnits = Number(sorted[i].totalCompCents - meanYCents);
-    covXY += dx * dyUnits;
+    const dy = ys[i] - meanY;
+    covXY += dx * dy;
     varX += dx * dx;
-    varY += dyUnits * dyUnits;
+    varY += dy * dy;
   }
 
   const denom = Math.sqrt(varX * varY);
   const pearsonR = denom > 1e-9 ? roundTo(clamp(covXY / denom, -1, 1), 2) : 0;
   const rSquared = roundTo(pearsonR * pearsonR, 2);
-  const slopePerGovPointCents =
-    varX > 1e-9 ? BigInt(Math.round(covXY / varX)) : 0n;
-  const meanXScaled = BigInt(Math.round(meanX * 100));
-  const interceptCents =
-    meanYCents - divRoundHalfUp(slopePerGovPointCents * meanXScaled, 100n);
+  const slopePerGovPoint = varX > 1e-9 ? roundTo(covXY / varX, 3) : 0;
+  const interceptUsdM = roundTo(meanY - slopePerGovPoint * meanX, 2);
 
   let alignmentLabel: PayPerformanceCorrelationMetrics['alignmentLabel'] = 'Weakly Correlated';
   let alignmentTone: PayPerformanceCorrelationMetrics['alignmentTone'] = 'amber';
@@ -284,15 +229,15 @@ export function computePayPerformanceCorrelation(
   return {
     pearsonR,
     rSquared,
-    slopePerGovPointCents,
-    interceptCents,
+    slopePerGovPoint,
+    interceptUsdM,
     alignmentLabel,
     alignmentTone,
-    latestTotalCompCents,
+    latestTotalCompUsdM,
     payCagrPct,
     govScoreChange,
     avgSayOnPayPct,
-    payPerGovPointCents,
+    payPerGovPointUsdM,
   };
 }
 
@@ -304,6 +249,7 @@ function extractJsonPayload(rawText: string): unknown {
   try {
     return JSON.parse(candidate);
   } catch {
+    // Try extracting outer JSON object or array
     const objStart = candidate.indexOf('{');
     const objEnd = candidate.lastIndexOf('}');
     if (objStart !== -1 && objEnd > objStart) {
@@ -370,12 +316,6 @@ export function parseExecutiveCompensationResponse(
   const seenYears = new Set<number>();
   const yearlyCompensation: ExecutivePayYearPoint[] = [];
 
-  const MIN_TOTAL_CENTS = 5_000_000n; // $0.05M
-  const MAX_TOTAL_CENTS = 50_000_000_000n; // $500M
-  const MAX_BASE_CENTS = 5_000_000_000n; // $50M
-  const MAX_BONUS_CENTS = 10_000_000_000n; // $100M
-  const MAX_EQUITY_CENTS = 45_000_000_000n; // $450M
-
   for (const item of rawRows) {
     if (!item || typeof item !== 'object') continue;
     const row = item as Record<string, unknown>;
@@ -384,59 +324,29 @@ export function parseExecutiveCompensationResponse(
     const fiscalYear = Math.round(yearNum);
     if (seenYears.has(fiscalYear)) continue;
 
-    const totalRawCents = sanitizeCompCents(
-      row.totalCompCents,
+    const totalRaw = sanitizeNumber(
       row.totalCompUsdM ?? row.totalCompensationUsdM ?? row.totalPayUsdM,
-      MIN_TOTAL_CENTS,
-      MAX_TOTAL_CENTS
+      0.05,
+      500
     );
-    const baseRawCents = sanitizeCompCents(
-      row.baseSalaryCents,
-      row.baseSalaryUsdM,
-      0n,
-      MAX_BASE_CENTS
-    );
-    const bonusRawCents = sanitizeCompCents(
-      row.cashBonusCents,
-      row.cashBonusUsdM,
-      0n,
-      MAX_BONUS_CENTS
-    );
-    const equityRawCents = sanitizeCompCents(
-      row.equityIncentivesCents,
-      row.equityIncentivesUsdM,
-      0n,
-      MAX_EQUITY_CENTS
-    );
+    const baseRaw = sanitizeNumber(row.baseSalaryUsdM, 0, 50);
+    const bonusRaw = sanitizeNumber(row.cashBonusUsdM, 0, 100);
+    const equityRaw = sanitizeNumber(row.equityIncentivesUsdM, 0, 450);
 
-    const computedSumCents =
-      (baseRawCents ?? 0n) + (bonusRawCents ?? 0n) + (equityRawCents ?? 0n);
-    const totalCompCents =
-      totalRawCents ?? (computedSumCents > 0n ? computedSumCents : null);
-    if (totalCompCents === null) continue;
+    const computedSum = (baseRaw ?? 0) + (bonusRaw ?? 0) + (equityRaw ?? 0);
+    const totalCompUsdM = totalRaw ?? (computedSum > 0 ? roundTo(computedSum, 2) : null);
+    if (totalCompUsdM === null) continue;
 
-    const baseSalaryCents =
-      baseRawCents !== null
-        ? baseRawCents < totalCompCents
-          ? baseRawCents
-          : totalCompCents
-        : applyBpsToCents(totalCompCents, 1_400n);
-
-    const remainingAfterBase =
-      totalCompCents > baseSalaryCents ? totalCompCents - baseSalaryCents : 0n;
-    const cashBonusCents =
-      bonusRawCents !== null
-        ? bonusRawCents < remainingAfterBase
-          ? bonusRawCents
-          : remainingAfterBase
-        : applyBpsToCents(totalCompCents, 1_800n);
-
-    const remainingAfterBonus =
-      totalCompCents > baseSalaryCents + cashBonusCents
-        ? totalCompCents - baseSalaryCents - cashBonusCents
-        : 0n;
-    const equityIncentivesCents =
-      equityRawCents !== null ? equityRawCents : remainingAfterBonus;
+    const baseSalaryUsdM =
+      baseRaw !== null ? roundTo(Math.min(baseRaw, totalCompUsdM), 2) : roundTo(totalCompUsdM * 0.14, 2);
+    const cashBonusUsdM =
+      bonusRaw !== null
+        ? roundTo(Math.min(bonusRaw, Math.max(0, totalCompUsdM - baseSalaryUsdM)), 2)
+        : roundTo(totalCompUsdM * 0.18, 2);
+    const equityIncentivesUsdM =
+      equityRaw !== null
+        ? roundTo(equityRaw, 2)
+        : roundTo(Math.max(0, totalCompUsdM - baseSalaryUsdM - cashBonusUsdM), 2);
 
     const baselineGov = baselineGovernanceByYear.get(fiscalYear);
     const parsedGov = sanitizeNumber(row.governanceScore, 20, 100);
@@ -447,13 +357,12 @@ export function parseExecutiveCompensationResponse(
     yearlyCompensation.push({
       fiscalYear,
       ceoName: sanitizeText(row.ceoName, 80, defaultCeoName),
-      totalCompCents,
-      baseSalaryCents,
-      cashBonusCents,
-      equityIncentivesCents,
+      totalCompUsdM: roundTo(totalCompUsdM, 2),
+      baseSalaryUsdM,
+      cashBonusUsdM,
+      equityIncentivesUsdM,
       governanceScore,
-      sayOnPaySupportPct:
-        sayOnPaySupportPct !== null ? roundTo(sayOnPaySupportPct, 1) : null,
+      sayOnPaySupportPct: sayOnPaySupportPct !== null ? roundTo(sayOnPaySupportPct, 1) : null,
       filingRef: sanitizeText(row.filingRef, 60, 'Annual Proxy / Remuneration Report'),
       summaryNote: sanitizeText(
         row.summaryNote,
@@ -485,7 +394,7 @@ export function parseExecutiveCompensationResponse(
     currencyNote: sanitizeText(
       record?.currencyNote,
       90,
-      'Normalized to USD minor units (cents) from public disclosures'
+      'Normalized to USD Millions ($M) from public disclosures'
     ),
     yearlyCompensation,
     correlation,

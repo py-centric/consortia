@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
-import type { Corporation } from '../types/corporate.ts';
-import { buildGovernanceCalendar } from './governanceCalendar.ts';
-import { computeTaxNexus, resolveTaxJurisdiction } from './taxNexus.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
+import type { Corporation } from '../types/corporate';
+import { buildGovernanceCalendar } from './governanceCalendar';
+import { computeTaxNexus, resolveTaxJurisdiction } from './taxNexus';
 
 test('resolveTaxJurisdiction classifies zero-tax havens, treaty conduits, moderate CIT, and high-tax jurisdictions', () => {
   const cayman = resolveTaxJurisdiction('George Town, Cayman Islands');

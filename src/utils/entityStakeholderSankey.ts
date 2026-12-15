@@ -4,17 +4,7 @@ import type {
   Corporation,
   EntityType,
   RelationshipKind,
-} from '../types/corporate.ts';
-import {
-  CENTS_PER_BILLION,
-  CENTS_PER_MILLION,
-  CENTS_PER_TRILLION,
-  applyPctToCents,
-  centsRatio,
-  divRoundHalfUp,
-  parseMoneyStringToUsdCents,
-  scaleCentsByRatio,
-} from './moneyMinorUnits.ts';
+} from '../types/corporate';
 
 export type SankeyMetricMode = 'ownership' | 'capital';
 
@@ -34,7 +24,7 @@ export interface EntitySankeyNode {
   entityType: EntityType | 'residual';
   isSynthetic: boolean;
   totalOwnershipPct: number;
-  totalCapitalCents: bigint;
+  totalCapitalUsdB: number;
   value: number;
   x: number;
   y: number;
@@ -54,7 +44,7 @@ export interface EntitySankeyLink {
   flowCategory: SankeyFlowCategory;
   label: string;
   ownershipPct: number | null;
-  capitalCents: bigint;
+  capitalUsdB: number;
   value: number;
   pathD: string;
   colorHex: string;
@@ -71,12 +61,12 @@ export interface EntityStakeholderSankeyModel {
   layoutColumns: 2 | 3;
   viewBoxWidth: number;
   viewBoxHeight: number;
-  capitalBaseCents: bigint;
+  capitalBaseUsdB: number;
   capitalBaseLabel: string;
   totalIncomingPct: number;
   totalOutgoingPct: number;
-  totalIncomingCapitalCents: bigint;
-  totalOutgoingCapitalCents: bigint;
+  totalIncomingCapitalUsdB: number;
+  totalOutgoingCapitalUsdB: number;
   hasExplicitEquityFlows: boolean;
   nodes: EntitySankeyNode[];
   links: EntitySankeyLink[];
@@ -93,7 +83,7 @@ interface RawFlowItem {
   flowCategory: SankeyFlowCategory;
   label: string;
   ownershipPct: number | null;
-  capitalCents: bigint;
+  capitalUsdB: number;
   visualWeight: number;
 }
 
@@ -106,86 +96,102 @@ const ENTITY_COLOR_HEX: Record<EntityType | 'residual', string> = {
   residual: '#94A3B8',
 };
 
+const FX_TO_USD: Record<string, number> = {
+  $: 1,
+  US$: 1,
+  '€': 1.08,
+  '£': 1.27,
+  R: 0.055,
+  ZAR: 0.055,
+  '¥': 0.0067,
+  '₩': 0.00074,
+  C$: 0.73,
+};
+
 function roundOne(val: number): number {
   return Math.round(val * 10) / 10;
 }
 
-/**
- * Parses currency strings like "$2.14T", "$350.0B", "€86.2B", "R202B", "$850M"
- * into normalized USD minor-unit cents (`bigint`) per [INV-ZAR-CENTS].
- */
-export function parseFinancialToUsdCents(raw?: string): bigint | null {
-  const cents = parseMoneyStringToUsdCents(raw);
-  return cents > 0n ? cents : null;
+function roundTwo(val: number): number {
+  return Math.round(val * 100) / 100;
 }
 
-export function formatCapitalUsdCents(cents: bigint): string {
-  if (cents <= 0n) return '$0M';
-  if (cents >= CENTS_PER_TRILLION) {
-    const hundredths = divRoundHalfUp(cents * 100n, CENTS_PER_TRILLION);
-    const whole = hundredths / 100n;
-    const rem = hundredths % 100n;
-    return `$${whole.toString()}.${rem.toString().padStart(2, '0')}T`;
-  }
-  if (cents >= 100n * CENTS_PER_BILLION) {
-    const whole = divRoundHalfUp(cents, CENTS_PER_BILLION);
-    return `$${whole.toString()}B`;
-  }
-  if (cents >= CENTS_PER_BILLION) {
-    const tenths = divRoundHalfUp(cents * 10n, CENTS_PER_BILLION);
-    const whole = tenths / 10n;
-    const rem = tenths % 10n;
-    return `$${whole.toString()}.${rem.toString()}B`;
-  }
-  const millions = divRoundHalfUp(cents, CENTS_PER_MILLION);
-  return `$${(millions > 1n ? millions : 1n).toString()}M`;
+/**
+ * Parses currency strings like "$2.14T", "$350.0B", "€86.2B", "R202B", "$850M" into USD billions.
+ */
+export function parseFinancialToUsdB(raw?: string): number | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const cleaned = raw.replace(/,/g, '').trim();
+  const match = cleaned.match(
+    /(US\$|C\$|ZAR|[€£¥₩$R])?\s*([0-9]+(?:\.[0-9]+)?)\s*([TBMK])?\b/i
+  );
+  if (!match) return null;
+
+  const symbol = (match[1] ?? '$').toUpperCase();
+  const numeric = Number(match[2]);
+  if (!Number.isFinite(numeric) || numeric <= 0) return null;
+
+  const suffix = (match[3] ?? 'B').toUpperCase();
+  let inBillions = numeric;
+  if (suffix === 'T') inBillions = numeric * 1000;
+  else if (suffix === 'M') inBillions = numeric / 1000;
+  else if (suffix === 'K') inBillions = numeric / 1_000_000;
+
+  const fx = FX_TO_USD[symbol] ?? FX_TO_USD[match[1] ?? '$'] ?? 1;
+  return roundTwo(inBillions * fx);
+}
+
+export function formatCapitalUsdB(usdB: number): string {
+  if (!Number.isFinite(usdB) || usdB <= 0) return '$0M';
+  if (usdB >= 1000) return `$${(usdB / 1000).toFixed(2)}T`;
+  if (usdB >= 100) return `$${usdB.toFixed(0)}B`;
+  if (usdB >= 1) return `$${usdB.toFixed(1)}B`;
+  const millions = Math.round(usdB * 1000);
+  return `$${Math.max(1, millions)}M`;
 }
 
 export function shortenSankeyLabel(name: string, maxChars = 15): string {
   const cleaned = name
-    .replace(
-      /,?\s*\b(Inc\.?|Corp\.?|Corporation|LLC|Ltd\.?|Limited|Group|Holdings?|Company|Co\.)\b/gi,
-      ''
-    )
+    .replace(/,?\s*\b(Inc\.?|Corp\.?|Corporation|LLC|Ltd\.?|Limited|Group|Holdings?|Company|Co\.)\b/gi, '')
     .replace(/\s*&\s*Other$/i, '')
     .replace(/\s+/g, ' ')
     .trim();
   const candidate = cleaned.length >= 3 ? cleaned : name.trim();
   if (candidate.length <= maxChars) return candidate;
-  return `${candidate.slice(0, maxChars - 1).trimEnd()}...`;
+  return `${candidate.slice(0, maxChars - 1).trimEnd()}…`;
 }
 
-function resolveCorporationCapitalBaseCents(corporation: Corporation): {
-  cents: bigint;
+function resolveCorporationCapitalBaseUsdB(corporation: Corporation): {
+  usdB: number;
   label: string;
 } {
   const mcap = corporation.isPublic
-    ? parseFinancialToUsdCents(corporation.publicMarketData?.marketCap)
+    ? parseFinancialToUsdB(corporation.publicMarketData?.marketCap)
     : null;
-  if (mcap && mcap > 0n) {
-    return { cents: mcap, label: `${corporation.publicMarketData?.marketCap} mkt cap` };
+  if (mcap && mcap > 0) {
+    return { usdB: mcap, label: `${corporation.publicMarketData?.marketCap} mkt cap` };
   }
   const rootRevenue = corporation.entities.find((e) => e.id === corporation.rootEntityId)?.revenue;
-  const rev = parseFinancialToUsdCents(rootRevenue);
-  if (rev && rev > 0n && rootRevenue) {
-    return { cents: scaleCentsByRatio(rev, 2.4), label: `${rootRevenue} rev base` };
+  const rev = parseFinancialToUsdB(rootRevenue);
+  if (rev && rev > 0 && rootRevenue) {
+    return { usdB: roundTwo(rev * 2.4), label: `${rootRevenue} rev base` };
   }
-  return { cents: 45n * CENTS_PER_BILLION, label: 'Est. $45.0B base' };
+  return { usdB: 45, label: 'Est. $45.0B base' };
 }
 
-function resolveEntityCapitalAnchorCents(
+function resolveEntityCapitalAnchorUsdB(
   corporation: Corporation,
   selectedEntity: CorporateEntity
-): { cents: bigint; label: string } {
-  const corpBase = resolveCorporationCapitalBaseCents(corporation);
+): { usdB: number; label: string } {
+  const corpBase = resolveCorporationCapitalBaseUsdB(corporation);
 
   if (selectedEntity.type === 'parent') {
     return corpBase;
   }
 
-  const entityRev = parseFinancialToUsdCents(selectedEntity.revenue);
-  if (entityRev && entityRev > 0n) {
-    return { cents: entityRev, label: `${selectedEntity.revenue} unit rev` };
+  const entityRev = parseFinancialToUsdB(selectedEntity.revenue);
+  if (entityRev && entityRev > 0) {
+    return { usdB: entityRev, label: `${selectedEntity.revenue} unit rev` };
   }
 
   if (selectedEntity.type === 'subsidiary') {
@@ -194,13 +200,8 @@ function resolveEntityCapitalAnchorCents(
       1,
       corporation.entities.filter((e) => e.type === 'subsidiary').length
     );
-    const scaled = divRoundHalfUp(
-      scaleCentsByRatio(corpBase.cents, 0.65 * stakeRatio),
-      BigInt(subCount)
-    );
-    const minEstCents = 1_200n * CENTS_PER_MILLION; // $1.2B
-    const est = scaled > minEstCents ? scaled : minEstCents;
-    return { cents: est, label: `Est. ${formatCapitalUsdCents(est)} alloc.` };
+    const est = roundTwo(Math.max(1.2, (corpBase.usdB * 0.65 * stakeRatio) / subCount));
+    return { usdB: est, label: `Est. ${formatCapitalUsdB(est)} alloc.` };
   }
 
   return corpBase;
@@ -272,7 +273,7 @@ function capFlowsWithRollup(
   const restPct = roundOne(
     rest.reduce((sum, item) => sum + (item.ownershipPct ?? 0), 0)
   );
-  const restCapitalCents = rest.reduce((sum, item) => sum + item.capitalCents, 0n);
+  const restCapital = roundTwo(rest.reduce((sum, item) => sum + item.capitalUsdB, 0));
   const restWeight = rest.reduce((sum, item) => sum + item.visualWeight, 0);
 
   kept.push({
@@ -286,7 +287,7 @@ function capFlowsWithRollup(
     flowCategory: 'residual',
     label: `${rest.length} additional direct stakeholders`,
     ownershipPct: restPct > 0 ? Math.min(100, restPct) : null,
-    capitalCents: restCapitalCents,
+    capitalUsdB: restCapital,
     visualWeight: Math.max(2, restWeight),
   });
 
@@ -311,19 +312,20 @@ function buildCubicSankeyRibbon(
   ].join(' ');
 }
 
+/**
+ * Computes a deterministic 2- or 3-column Sankey layout illustrating ownership percentages
+ * or implied capital flows between the selected entity and its direct stakeholders.
+ */
 export function buildEntityStakeholderSankey(
   corporation: Corporation,
   selectedEntity: CorporateEntity,
   metricMode: SankeyMetricMode = 'ownership'
 ): EntityStakeholderSankeyModel {
   const entityMap = new Map(corporation.entities.map((e) => [e.id, e]));
-  const capitalAnchor = resolveEntityCapitalAnchorCents(corporation, selectedEntity);
+  const capitalAnchor = resolveEntityCapitalAnchorUsdB(corporation, selectedEntity);
 
   const rawIncoming: RawFlowItem[] = [];
   const rawOutgoing: RawFlowItem[] = [];
-
-  const minFlowCents = 50n * CENTS_PER_MILLION; // $0.05B
-  const minAllocatedCents = 100n * CENTS_PER_MILLION; // $0.10B
 
   for (const edge of corporation.edges) {
     if (edge.target === selectedEntity.id) {
@@ -331,12 +333,10 @@ export function buildEntityStakeholderSankey(
       if (!peer) continue;
       const pct = extractEffectiveStakePct(edge, peer, selectedEntity, 'incoming');
       const flowCategory = classifyEdgeFlowCategory(edge, peer);
-      const effectiveCapitalCents =
+      const effectiveCapital =
         pct !== null
-          ? applyPctToCents(capitalAnchor.cents, pct)
-          : scaleCentsByRatio(capitalAnchor.cents, 0.035);
-      const boundedCents =
-        effectiveCapitalCents > minFlowCents ? effectiveCapitalCents : minFlowCents;
+          ? roundTwo((capitalAnchor.usdB * pct) / 100)
+          : roundTwo(capitalAnchor.usdB * 0.035);
 
       rawIncoming.push({
         id: `in-${edge.id}`,
@@ -349,10 +349,10 @@ export function buildEntityStakeholderSankey(
         flowCategory,
         label: edge.label,
         ownershipPct: pct,
-        capitalCents: boundedCents,
+        capitalUsdB: Math.max(0.05, effectiveCapital),
         visualWeight:
           metricMode === 'capital'
-            ? Math.max(0.5, centsRatio(boundedCents, CENTS_PER_BILLION, 2))
+            ? Math.max(0.5, effectiveCapital)
             : pct !== null
               ? Math.max(3, pct)
               : 4.5,
@@ -362,7 +362,7 @@ export function buildEntityStakeholderSankey(
       if (!peer) continue;
       const pct = extractEffectiveStakePct(edge, peer, selectedEntity, 'outgoing');
       const flowCategory = classifyEdgeFlowCategory(edge, peer);
-      const peerRevCents = parseFinancialToUsdCents(peer.revenue);
+      const peerRev = parseFinancialToUsdB(peer.revenue);
       rawOutgoing.push({
         id: `out-${edge.id}`,
         peerEntityId: peer.id,
@@ -374,88 +374,72 @@ export function buildEntityStakeholderSankey(
         flowCategory,
         label: edge.label,
         ownershipPct: pct,
-        capitalCents:
-          peerRevCents && peerRevCents > 0n
-            ? applyPctToCents(peerRevCents, pct ?? 100)
-            : -1n,
+        // Placeholder; normalized cleanly below against parent capitalAnchor & peer revenues
+        capitalUsdB:
+          peerRev && peerRev > 0
+            ? roundTwo(peerRev * ((pct ?? 100) / 100))
+            : -1,
         visualWeight: pct !== null ? Math.max(4, pct) : 6,
       });
     }
   }
 
+  // Normalize outgoing capital allocations cleanly so subsidiaries with explicit revenue
+  // scale accurately to the parent's capital base and non-revenue units receive modest residual share
   if (rawOutgoing.length > 0) {
-    const knownRevItems = rawOutgoing.filter((item) => item.capitalCents > 0n);
-    const unknownRevItems = rawOutgoing.filter((item) => item.capitalCents <= 0n);
-    const knownRevSumCents = knownRevItems.reduce(
-      (sum, item) => sum + item.capitalCents,
-      0n
-    );
+    const knownRevItems = rawOutgoing.filter((item) => item.capitalUsdB > 0);
+    const unknownRevItems = rawOutgoing.filter((item) => item.capitalUsdB <= 0);
+    const knownRevSum = knownRevItems.reduce((sum, item) => sum + item.capitalUsdB, 0);
 
     if (knownRevItems.length > 0 && selectedEntity.type === 'parent') {
+      // Reserve 4% per non-revenue subsidiary/bet (capped at 18% total) and allocate remainder by revenue share
       const residualReserveShare = Math.min(0.18, unknownRevItems.length * 0.045);
-      const knownPoolCents = scaleCentsByRatio(
-        capitalAnchor.cents,
-        1 - residualReserveShare
-      );
-      const unknownPoolCents = scaleCentsByRatio(
-        capitalAnchor.cents,
-        residualReserveShare
-      );
+      const knownPoolUsdB = capitalAnchor.usdB * (1 - residualReserveShare);
+      const unknownPoolUsdB = capitalAnchor.usdB * residualReserveShare;
       const unknownPctSum = unknownRevItems.reduce(
         (sum, item) => sum + Math.max(10, item.ownershipPct ?? 50),
         0
       );
 
       for (const item of knownRevItems) {
-        const allocated = divRoundHalfUp(
-          item.capitalCents * knownPoolCents,
-          knownRevSumCents
+        item.capitalUsdB = Math.max(
+          0.1,
+          roundTwo((item.capitalUsdB / knownRevSum) * knownPoolUsdB)
         );
-        item.capitalCents =
-          allocated > minAllocatedCents ? allocated : minAllocatedCents;
       }
       for (const item of unknownRevItems) {
         const weight = Math.max(10, item.ownershipPct ?? 50);
-        const allocated = divRoundHalfUp(
-          unknownPoolCents * BigInt(Math.round(weight * 10)),
-          BigInt(Math.max(1, Math.round(unknownPctSum * 10)))
+        item.capitalUsdB = Math.max(
+          0.1,
+          roundTwo((weight / Math.max(1, unknownPctSum)) * unknownPoolUsdB)
         );
-        item.capitalCents =
-          allocated > minAllocatedCents ? allocated : minAllocatedCents;
       }
     } else {
       const unknownPctSum = unknownRevItems.reduce(
         (sum, item) => sum + Math.max(10, item.ownershipPct ?? 50),
         0
       );
-      const diffCents = capitalAnchor.cents - knownRevSumCents;
-      const fallbackPoolCents =
+      const fallbackPool =
         knownRevItems.length > 0
-          ? diffCents > CENTS_PER_BILLION
-            ? diffCents
-            : CENTS_PER_BILLION
-          : capitalAnchor.cents;
+          ? Math.max(1, capitalAnchor.usdB - knownRevSum)
+          : capitalAnchor.usdB;
       for (const item of unknownRevItems) {
         const weight = Math.max(10, item.ownershipPct ?? 50);
-        const allocated = divRoundHalfUp(
-          fallbackPoolCents * BigInt(Math.round(weight * 10)),
-          BigInt(Math.max(1, Math.round(unknownPctSum * 10)))
+        item.capitalUsdB = Math.max(
+          0.1,
+          roundTwo((weight / Math.max(1, unknownPctSum)) * fallbackPool)
         );
-        item.capitalCents =
-          allocated > minAllocatedCents ? allocated : minAllocatedCents;
       }
     }
 
     if (metricMode === 'capital') {
       for (const item of rawOutgoing) {
-        item.visualWeight = Math.max(
-          0.5,
-          centsRatio(item.capitalCents, CENTS_PER_BILLION, 2)
-        );
+        item.visualWeight = Math.max(0.5, item.capitalUsdB);
       }
     }
   }
 
+  // Add Public Float / Minority Residual inflow when explicit equity/voting inflows are < 99% on a corporate entity
   const explicitIncomingEquityPct = rawIncoming
     .filter((i) => i.ownershipPct !== null)
     .reduce((sum, i) => sum + (i.ownershipPct ?? 0), 0);
@@ -466,9 +450,7 @@ export function buildEntityStakeholderSankey(
     explicitIncomingEquityPct < 99
   ) {
     const residualPct = roundOne(Math.max(1, 100 - explicitIncomingEquityPct));
-    const residualCapitalCents = applyPctToCents(capitalAnchor.cents, residualPct);
-    const boundedResidualCents =
-      residualCapitalCents > minAllocatedCents ? residualCapitalCents : minAllocatedCents;
+    const residualCapital = roundTwo((capitalAnchor.usdB * residualPct) / 100);
     const residualLabel =
       selectedEntity.type === 'parent'
         ? corporation.isPublic
@@ -487,14 +469,13 @@ export function buildEntityStakeholderSankey(
       flowCategory: 'residual',
       label: `${residualPct}% Unmapped / Free Float`,
       ownershipPct: residualPct,
-      capitalCents: boundedResidualCents,
+      capitalUsdB: Math.max(0.1, residualCapital),
       visualWeight:
-        metricMode === 'capital'
-          ? Math.max(0.5, centsRatio(boundedResidualCents, CENTS_PER_BILLION, 2))
-          : Math.max(4, residualPct),
+        metricMode === 'capital' ? Math.max(0.5, residualCapital) : Math.max(4, residualPct),
     });
   }
 
+  // Sort flows so equity/ownership flows lead, followed by governance/executive oversight
   const sortFlows = (arr: RawFlowItem[]) =>
     arr.sort((a, b) => {
       if (a.isSynthetic !== b.isSynthetic) return a.isSynthetic ? 1 : -1;
@@ -537,15 +518,14 @@ export function buildEntityStakeholderSankey(
   const totalOutgoingPct = roundOne(
     outgoingItems.reduce((sum, i) => sum + (i.ownershipPct ?? 0), 0)
   );
-  const totalIncomingCapitalCents = incomingItems.reduce(
-    (sum, i) => sum + i.capitalCents,
-    0n
+  const totalIncomingCapitalUsdB = roundTwo(
+    incomingItems.reduce((sum, i) => sum + i.capitalUsdB, 0)
   );
-  const totalOutgoingCapitalCents = outgoingItems.reduce(
-    (sum, i) => sum + i.capitalCents,
-    0n
+  const totalOutgoingCapitalUsdB = roundTwo(
+    outgoingItems.reduce((sum, i) => sum + i.capitalUsdB, 0)
   );
 
+  // Center node bar spans the middle 84% of innerHeight for graceful curved fans
   const centerHeight = Math.max(52, roundOne(innerHeight * 0.84));
   const centerY = roundOne(topPad + (innerHeight - centerHeight) / 2);
 
@@ -558,7 +538,7 @@ export function buildEntityStakeholderSankey(
     entityType: selectedEntity.type,
     isSynthetic: false,
     totalOwnershipPct: Math.max(totalIncomingPct, totalOutgoingPct),
-    totalCapitalCents: capitalAnchor.cents,
+    totalCapitalUsdB: capitalAnchor.usdB,
     value: Math.max(totalIncomingWeight, totalOutgoingWeight, 1),
     x: centerX,
     y: centerY,
@@ -582,6 +562,7 @@ export function buildEntityStakeholderSankey(
     const minNodeH = 14;
     const usableHeight = Math.max(items.length * minNodeH, innerHeight - totalGaps);
 
+    // First compute proportional heights while guaranteeing >= minNodeH for legibility
     const rawHeights = items.map((item) =>
       Math.max(minNodeH, (item.visualWeight / totalWeight) * usableHeight)
     );
@@ -619,7 +600,7 @@ export function buildEntityStakeholderSankey(
         entityType: item.peerType,
         isSynthetic: item.isSynthetic,
         totalOwnershipPct: item.ownershipPct ?? 0,
-        totalCapitalCents: item.capitalCents,
+        totalCapitalUsdB: item.capitalUsdB,
         value: item.visualWeight,
         x: colX,
         y: nodeY,
@@ -648,7 +629,7 @@ export function buildEntityStakeholderSankey(
           flowCategory: item.flowCategory,
           label: item.label,
           ownershipPct: item.ownershipPct,
-          capitalCents: item.capitalCents,
+          capitalUsdB: item.capitalUsdB,
           value: item.visualWeight,
           pathD,
           colorHex,
@@ -677,7 +658,7 @@ export function buildEntityStakeholderSankey(
           flowCategory: item.flowCategory,
           label: item.label,
           ownershipPct: item.ownershipPct,
-          capitalCents: item.capitalCents,
+          capitalUsdB: item.capitalUsdB,
           value: item.visualWeight,
           pathD,
           colorHex,
@@ -706,12 +687,12 @@ export function buildEntityStakeholderSankey(
     layoutColumns,
     viewBoxWidth,
     viewBoxHeight,
-    capitalBaseCents: capitalAnchor.cents,
+    capitalBaseUsdB: capitalAnchor.usdB,
     capitalBaseLabel: capitalAnchor.label,
     totalIncomingPct,
     totalOutgoingPct,
-    totalIncomingCapitalCents,
-    totalOutgoingCapitalCents,
+    totalIncomingCapitalUsdB,
+    totalOutgoingCapitalUsdB,
     hasExplicitEquityFlows,
     nodes,
     links,

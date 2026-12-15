@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
-import { buildMarketLandscape } from './marketLandscape.ts';
-import { extractHistoricalMaDeals, simulateMaSynergy } from './maSynergy.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
+import { buildMarketLandscape } from './marketLandscape';
+import { extractHistoricalMaDeals, simulateMaSynergy } from './maSynergy';
 
 test('simulateMaSynergy computes bounded cost savings, revenue uplift, and quarterly curves for all tracked corporations', () => {
   assert.ok(INITIAL_CORPORATIONS.length >= 21, `Expected >= 21 corporations, got ${INITIAL_CORPORATIONS.length}`);
@@ -16,9 +16,8 @@ test('simulateMaSynergy computes bounded cost savings, revenue uplift, and quart
 
     assert.equal(result.corporationId, corp.id);
     assert.ok(result.integrationReadinessScore >= 30 && result.integrationReadinessScore <= 98);
-    assert.ok(result.baselineRevenueCents > 0n);
-    assert.ok(result.annualCostSavingsCents > 0n, `${corp.id} cost savings should be positive`);
-    assert.ok(result.annualRevenueUpliftCents > 0n, `${corp.id} revenue uplift should be positive`);
+    assert.ok(result.annualCostSavingsUsdB > 0, `${corp.id} cost savings should be positive`);
+    assert.ok(result.annualRevenueUpliftUsdB > 0, `${corp.id} revenue uplift should be positive`);
     assert.ok(result.revenueGrowthPct > 0 && result.revenueGrowthPct < 15);
     assert.equal(result.horizonCurve.length, 8, `${corp.id} 24m horizon must have 8 quarters`);
     assert.equal(result.synergyDrivers.length, 5);
@@ -45,8 +44,8 @@ test('simulateMaSynergy responds monotonically to integration depth, cross-sell 
 
   assert.equal(conservative.horizonCurve.length, 4);
   assert.equal(aggressive.horizonCurve.length, 12);
-  assert.ok(aggressive.annualCostSavingsCents > conservative.annualCostSavingsCents);
-  assert.ok(aggressive.annualRevenueUpliftCents > conservative.annualRevenueUpliftCents);
+  assert.ok(aggressive.annualCostSavingsUsdB > conservative.annualCostSavingsUsdB);
+  assert.ok(aggressive.annualRevenueUpliftUsdB > conservative.annualRevenueUpliftUsdB);
   assert.ok(aggressive.historicalDeals.length >= 2, 'Alphabet should reference YouTube/DeepMind deals');
 
   const focusedWaymo = simulateMaSynergy(alphabet, {
@@ -63,7 +62,7 @@ test('simulateMaSynergy responds monotonically to integration depth, cross-sell 
     targetSubsidiaryId: 'portfolio',
   });
 
-  assert.ok(focusedWaymo.totalAnnualSynergyCents < portfolioScope.totalAnnualSynergyCents);
+  assert.ok(focusedWaymo.totalAnnualSynergyUsdB < portfolioScope.totalAnnualSynergyUsdB);
   assert.ok(focusedWaymo.targetScopeLabel.includes('Waymo'));
 });
 

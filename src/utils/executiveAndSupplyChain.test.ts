@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
-import { buildExecutiveTurnoverSummary } from './executiveTurnover.ts';
-import { buildSupplyChainFlow } from './supplyChainFlow.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
+import { buildExecutiveTurnoverSummary } from './executiveTurnover';
+import { buildSupplyChainFlow } from './supplyChainFlow';
 
 test('buildExecutiveTurnoverSummary computes 5-year C-suite and board churn series for all tracked corporations', () => {
   assert.ok(INITIAL_CORPORATIONS.length >= 21, `Expected >= 21 corporations, got ${INITIAL_CORPORATIONS.length}`);

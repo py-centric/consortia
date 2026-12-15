@@ -1,4 +1,4 @@
-import type { CorporationProducts } from './products.ts';
+import type { CorporationProducts } from './products';
 
 export const SOUTH_AFRICA_PRODUCTS: Record<string, CorporationProducts> = {
   naspers: {

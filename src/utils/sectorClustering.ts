@@ -2,8 +2,8 @@ import type {
   CorporateEdge,
   CorporateEntity,
   PositionedNode,
-} from '../types/corporate.ts';
-import { getNodeDimensions } from './graphLayout.ts';
+} from '../types/corporate';
+import { getNodeDimensions } from './graphLayout';
 
 export interface SectorClusterPalette {
   key: string;

@@ -1,8 +1,8 @@
-import type { Corporation, RelationshipKind } from '../types/corporate.ts';
+import type { Corporation, RelationshipKind } from '../types/corporate';
 import {
   AGGREGATED_RISK_HIGH_THRESHOLD,
   calculateAggregatedJurisdictionRisk,
-} from './aggregatedRisk.ts';
+} from './aggregatedRisk';
 
 export type RiskAlertTriggerAction = 'entity-added' | 'relationship-modified';
 

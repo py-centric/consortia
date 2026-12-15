@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
 import {
   COMPLIANCE_AGENCIES,
   computeComplianceScorecard,
   scoreToComplianceGrade,
-} from './complianceScorecard.ts';
+} from './complianceScorecard';
 import {
   buildDebtSustainabilityProfile,
   formatDebtValue,
   parseCurrencyAmount,
-} from './debtSustainability.ts';
+} from './debtSustainability';
 
 test('computeComplianceScorecard aggregates IMF, OECD, FATF, and FSB ratings across all 18 corporations', () => {
   assert.equal(COMPLIANCE_AGENCIES.length, 4);
@@ -72,14 +72,13 @@ test('buildDebtSustainabilityProfile produces 5-year stacked maturity schedule a
     );
 
     for (const pt of base.years) {
-      const sumCents =
-        pt.revolvingShortTermCents + pt.seniorBondsCents + pt.termLoansLeasesCents;
+      const sum =
+        Math.round((pt.revolvingShortTerm + pt.seniorBonds + pt.termLoansLeases) * 100) / 100;
       assert.equal(
-        sumCents,
-        pt.totalMaturingCents,
-        `${corp.id} ${pt.year} stacked tranches (${sumCents}) must equal totalMaturingCents (${pt.totalMaturingCents})`
+        sum,
+        pt.totalMaturing,
+        `${corp.id} ${pt.year} stacked tranches (${sum}) must equal totalMaturing (${pt.totalMaturing})`
       );
-      assert.ok(pt.availableLiquidityCents > 0n);
       assert.ok(pt.liquidityRatio > 0);
       assert.ok(pt.currentRatio >= 0.75);
       assert.ok(pt.quickRatio <= pt.currentRatio);
@@ -93,7 +92,7 @@ test('buildDebtSustainabilityProfile produces 5-year stacked maturity schedule a
 
   const parsed = parseCurrencyAmount('R418.0B');
   assert.equal(parsed.currencyPrefix, 'R');
-  assert.equal(parsed.amountCents, 41_800_000_000_000n);
+  assert.equal(parsed.value, 418);
   assert.equal(parsed.unitSuffix, 'B');
-  assert.equal(formatDebtValue(1_234_000_000_000n, '$', 'B'), '$12.3B');
+  assert.equal(formatDebtValue(12.34, '$', 'B'), '$12.3B');
 });

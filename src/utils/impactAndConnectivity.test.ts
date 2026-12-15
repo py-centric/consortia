@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
-import { buildEntityConnectivityModel } from './entityConnectivity.ts';
-import { simulatePolicyImpact, type PolicyToggleKey } from './impactSimulation.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
+import { buildEntityConnectivityModel } from './entityConnectivity';
+import { simulatePolicyImpact, type PolicyToggleKey } from './impactSimulation';
 
 import {
   buildEntityStakeholderSankey,
-  formatCapitalUsdCents,
-  parseFinancialToUsdCents,
-} from './entityStakeholderSankey.ts';
+  formatCapitalUsdB,
+  parseFinancialToUsdB,
+} from './entityStakeholderSankey';
 
 test('simulatePolicyImpact returns exact baseline when no policies are active', () => {
   for (const corp of INITIAL_CORPORATIONS) {
@@ -116,12 +116,12 @@ test('simulatePolicyImpact elevates Governance Maturity and lowers Aggregated Ju
 });
 
 test('buildEntityStakeholderSankey builds valid finite Sankey geometry across all corporations and metric lenses', () => {
-  assert.equal(parseFinancialToUsdCents('$2.14T'), 214_000_000_000_000n);
-  assert.equal(parseFinancialToUsdCents('$350.0B'), 35_000_000_000_000n);
-  assert.equal(parseFinancialToUsdCents('$850M'), 85_000_000_000n);
-  assert.equal(formatCapitalUsdCents(214_000_000_000_000n), '$2.14T');
-  assert.equal(formatCapitalUsdCents(4_250_000_000_000n), '$42.5B');
-  assert.equal(formatCapitalUsdCents(45_000_000_000n), '$450M');
+  assert.equal(parseFinancialToUsdB('$2.14T'), 2140);
+  assert.equal(parseFinancialToUsdB('$350.0B'), 350);
+  assert.equal(parseFinancialToUsdB('$850M'), 0.85);
+  assert.equal(formatCapitalUsdB(2140), '$2.14T');
+  assert.equal(formatCapitalUsdB(42.5), '$42.5B');
+  assert.equal(formatCapitalUsdB(0.45), '$450M');
 
   for (const corp of INITIAL_CORPORATIONS) {
     const rootEntity = corp.entities.find((e) => e.id === corp.rootEntityId);
@@ -139,7 +139,7 @@ test('buildEntityStakeholderSankey builds valid finite Sankey geometry across al
       }
       for (const link of model.links) {
         assert.ok(link.pathD.startsWith('M ') && link.pathD.endsWith('Z'));
-        assert.ok(link.capitalCents > 0n);
+        assert.ok(link.capitalUsdB > 0);
       }
     }
 

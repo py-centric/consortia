@@ -1,20 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
-import { CORPORATION_PRODUCTS } from '../data/products.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
+import { CORPORATION_PRODUCTS } from '../data/products';
 import {
   buildEntityOfferingsTree,
   buildProductTreemapData,
   classifyOfferingMacroCategory,
-  parseRevenueToUsdCents,
-} from './productPortfolioMetrics.ts';
+  parseRevenueToUsdBillions,
+} from './productPortfolioMetrics';
 
-test('parseRevenueToUsdCents parses multi-currency corporate revenue strings cleanly into bigint cents', () => {
-  assert.equal(parseRevenueToUsdCents('$206.4B'), 20_640_000_000_000n);
-  assert.equal(parseRevenueToUsdCents('$790M'), 79_000_000_000n);
-  assert.ok((parseRevenueToUsdCents('€63.5B') ?? 0n) > 6_500_000_000_000n);
-  assert.ok((parseRevenueToUsdCents('¥41.2T') ?? 0n) > 25_000_000_000_000n);
-  assert.equal(parseRevenueToUsdCents('Pre-Launch R&D'), null);
+test('parseRevenueToUsdBillions parses multi-currency corporate revenue strings cleanly', () => {
+  assert.equal(parseRevenueToUsdBillions('$206.4B'), 206.4);
+  assert.equal(parseRevenueToUsdBillions('$790M'), 0.79);
+  assert.ok((parseRevenueToUsdBillions('€63.5B') ?? 0) > 65);
+  assert.ok((parseRevenueToUsdBillions('¥41.2T') ?? 0) > 250);
+  assert.equal(parseRevenueToUsdBillions('Pre-Launch R&D'), null);
 });
 
 test('classifyOfferingMacroCategory separates Software, Hardware, and Services accurately', () => {

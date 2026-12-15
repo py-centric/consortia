@@ -1,8 +1,8 @@
-import type { CorporateTimelineEvent, Corporation, TimelineEventCategory } from '../types/corporate.ts';
+import type { CorporateTimelineEvent, Corporation, TimelineEventCategory } from '../types/corporate';
 import {
   AGGREGATED_RISK_HIGH_THRESHOLD,
   type AggregatedCorporationRisk,
-} from './aggregatedRisk.ts';
+} from './aggregatedRisk';
 
 export interface ProjectedRiskEventMarker {
   id: string;

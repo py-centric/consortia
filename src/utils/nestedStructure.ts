@@ -3,7 +3,7 @@ import type {
   CorporateEntity,
   Corporation,
   RelationshipKind,
-} from '../types/corporate.ts';
+} from '../types/corporate';
 
 export interface CuratedNestedNodeSpec {
   entity: CorporateEntity;

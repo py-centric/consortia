@@ -1,4 +1,4 @@
-import type { CorporateTimelineEvent, MaTransactionDetails } from '../types/corporate.ts';
+import type { CorporateTimelineEvent, MaTransactionDetails } from '../types/corporate';
 
 /**
  * Supplemental major historical M&A transactions enriching the vertical TimelineView

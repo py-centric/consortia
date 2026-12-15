@@ -1,4 +1,4 @@
-import type { CorporateTimelineEvent, TimelineEventCategory } from '../types/corporate.ts';
+import type { CorporateTimelineEvent, TimelineEventCategory } from '../types/corporate';
 
 export type TimelineSortOrder = 'desc' | 'asc';
 
@@ -85,7 +85,7 @@ export function computeTimelineSummary(events: CorporateTimelineEvent[]): Timeli
 
   const spanLabel =
     events.length === 0
-      ? ' - '
+      ? '-'
       : minYear === maxYear
         ? String(minYear)
         : `${minYear} - ${maxYear}`;

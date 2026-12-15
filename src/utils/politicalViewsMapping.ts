@@ -1,4 +1,4 @@
-import type { CorporateEntity, Corporation } from '../types/corporate.ts';
+import type { CorporateEntity, Corporation } from '../types/corporate';
 
 export type PoliticalDataCoverage =
   | 'fec-pac-and-lobbying'

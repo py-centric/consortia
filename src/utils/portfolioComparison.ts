@@ -1,15 +1,10 @@
-import type { Corporation } from '../types/corporate.ts';
+import type { Corporation } from '../types/corporate';
 import {
   calculateAggregatedJurisdictionRisk,
   type AggregatedCorporationRisk,
-} from './aggregatedRisk.ts';
-import { computeCorporationSummary } from './corporationStats.ts';
-import { computeEsgPerformance } from './esgPerformance.ts';
-import {
-  CENTS_PER_BILLION,
-  centsRatio,
-  parseMoneyStringToUsdCents,
-} from './moneyMinorUnits.ts';
+} from './aggregatedRisk';
+import { computeCorporationSummary } from './corporationStats';
+import { computeEsgPerformance } from './esgPerformance';
 
 export interface PortfolioCorpSnapshot {
   corporationId: string;
@@ -19,9 +14,9 @@ export interface PortfolioCorpSnapshot {
   country: string;
   sector: string;
   marketCapLabel: string;
-  marketCapCents: bigint;
+  marketCapUsdBillions: number;
   annualRevenueLabel: string;
-  annualRevenueCents: bigint;
+  annualRevenueUsdBillions: number;
   marketSharePct: number;
   aggregatedRisk: AggregatedCorporationRisk;
   totalSubsidiaries: number;
@@ -40,8 +35,6 @@ export interface PortfolioComparisonRow {
   unit: string;
   valueA: number;
   valueB: number;
-  valueCentsA?: bigint;
-  valueCentsB?: bigint;
   formattedA: string;
   formattedB: string;
 }
@@ -57,12 +50,51 @@ export interface PortfolioComparisonResult {
   lowerRiskName: string;
 }
 
+const CURRENCY_TO_USD: Record<string, number> = {
+  $: 1,
+  '€': 1.08,
+  '£': 1.27,
+  R: 0.055,
+  '¥': 0.0066,
+  '₩': 0.00073,
+};
+
 /**
  * Parses formatted currency valuation strings (e.g. "$2.14T", "€334.2B", "¥36.8T ($242B)")
- * into normalized USD minor-unit cents (`bigint`) per [INV-ZAR-CENTS].
+ * into normalized USD Billions for accurate cross-market bar chart comparisons.
  */
-export function parseMoneyToUsdCents(raw?: string): bigint {
-  return parseMoneyStringToUsdCents(raw);
+export function parseMoneyToUsdBillions(raw?: string): number {
+  if (!raw || typeof raw !== 'string') return 0;
+  const trimmed = raw.trim();
+  if (!trimmed) return 0;
+
+  // Prefer explicit parenthetical USD conversion if present, e.g. "¥36.8T ($242B)"
+  const usdParenMatch = trimmed.match(/\(\$([0-9.,]+)\s*([TBMK]?)\)/i);
+  if (usdParenMatch) {
+    const num = Number(usdParenMatch[1].replace(/,/g, ''));
+    const unit = usdParenMatch[2].toUpperCase();
+    if (Number.isFinite(num)) {
+      if (unit === 'T') return Math.round(num * 1000 * 10) / 10;
+      if (unit === 'M') return Math.round((num / 1000) * 10) / 10;
+      return Math.round(num * 10) / 10;
+    }
+  }
+
+  const match = trimmed.match(/^([R$€£¥₩]?)\s*([0-9.,]+)\s*([TBMK]?)/i);
+  if (!match) return 0;
+
+  const currencySymbol = match[1] || '$';
+  const numericVal = Number(match[2].replace(/,/g, ''));
+  const unit = match[3].toUpperCase();
+  if (!Number.isFinite(numericVal)) return 0;
+
+  const fx = CURRENCY_TO_USD[currencySymbol] ?? 1;
+  let inBillions = numericVal;
+  if (unit === 'T') inBillions = numericVal * 1000;
+  else if (unit === 'M') inBillions = numericVal / 1000;
+  else if (unit === 'K') inBillions = numericVal / 1_000_000;
+
+  return Math.round(inBillions * fx * 10) / 10;
 }
 
 function buildSnapshot(corp: Corporation): PortfolioCorpSnapshot {
@@ -80,11 +112,11 @@ function buildSnapshot(corp: Corporation): PortfolioCorpSnapshot {
     summary.partnerCount;
 
   const marketCapLabel = corp.publicMarketData?.marketCap ?? 'Unlisted';
-  const marketCapCents = corp.publicMarketData?.marketCap
-    ? parseMoneyToUsdCents(corp.publicMarketData.marketCap)
-    : parseMoneyToUsdCents(corp.annualRevenue);
+  const marketCapUsdBillions = corp.publicMarketData?.marketCap
+    ? parseMoneyToUsdBillions(corp.publicMarketData.marketCap)
+    : parseMoneyToUsdBillions(corp.annualRevenue);
 
-  const annualRevenueCents = parseMoneyToUsdCents(corp.annualRevenue);
+  const annualRevenueUsdBillions = parseMoneyToUsdBillions(corp.annualRevenue);
 
   return {
     corporationId: corp.id,
@@ -94,9 +126,9 @@ function buildSnapshot(corp: Corporation): PortfolioCorpSnapshot {
     country: corp.country,
     sector: corp.sector,
     marketCapLabel,
-    marketCapCents,
+    marketCapUsdBillions,
     annualRevenueLabel: corp.annualRevenue,
-    annualRevenueCents,
+    annualRevenueUsdBillions,
     marketSharePct: corp.marketSharePct,
     aggregatedRisk,
     totalSubsidiaries: summary.totalSubsidiaries,
@@ -122,10 +154,8 @@ export function buildPortfolioComparison(
       metricKey: 'marketCap',
       label: 'Market Cap ($B)',
       unit: '$B',
-      valueA: centsRatio(corpA.marketCapCents, CENTS_PER_BILLION, 1),
-      valueB: centsRatio(corpB.marketCapCents, CENTS_PER_BILLION, 1),
-      valueCentsA: corpA.marketCapCents,
-      valueCentsB: corpB.marketCapCents,
+      valueA: corpA.marketCapUsdBillions,
+      valueB: corpB.marketCapUsdBillions,
       formattedA: corpA.marketCapLabel,
       formattedB: corpB.marketCapLabel,
     },
@@ -133,21 +163,15 @@ export function buildPortfolioComparison(
       metricKey: 'annualRevenue',
       label: 'Revenue ($B)',
       unit: '$B',
-      valueA: centsRatio(corpA.annualRevenueCents, CENTS_PER_BILLION, 1),
-      valueB: centsRatio(corpB.annualRevenueCents, CENTS_PER_BILLION, 1),
-      valueCentsA: corpA.annualRevenueCents,
-      valueCentsB: corpB.annualRevenueCents,
+      valueA: corpA.annualRevenueUsdBillions,
+      valueB: corpB.annualRevenueUsdBillions,
       formattedA: corpA.annualRevenueLabel,
       formattedB: corpB.annualRevenueLabel,
     },
   ];
 
-  const peakRiskA =
-    corpA.aggregatedRisk.topRiskDriver?.individualRiskScore ??
-    corpA.aggregatedRisk.aggregatedScore;
-  const peakRiskB =
-    corpB.aggregatedRisk.topRiskDriver?.individualRiskScore ??
-    corpB.aggregatedRisk.aggregatedScore;
+  const peakRiskA = corpA.aggregatedRisk.topRiskDriver?.individualRiskScore ?? corpA.aggregatedRisk.aggregatedScore;
+  const peakRiskB = corpB.aggregatedRisk.topRiskDriver?.individualRiskScore ?? corpB.aggregatedRisk.aggregatedScore;
 
   const riskAndSubsidiaryChartData: PortfolioComparisonRow[] = [
     {
@@ -255,8 +279,8 @@ export function buildPortfolioComparison(
   ];
 
   const marketCapRatio =
-    corpB.marketCapCents > 0n
-      ? centsRatio(corpA.marketCapCents, corpB.marketCapCents, 1)
+    corpB.marketCapUsdBillions > 0
+      ? Math.round((corpA.marketCapUsdBillions / corpB.marketCapUsdBillions) * 10) / 10
       : null;
 
   const lowerRiskName =

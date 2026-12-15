@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
-import { HISTORICAL_MA_TRANSACTIONS } from '../data/maTransactions.ts';
-import { getAllTimelineEvents } from '../data/timelines.ts';
-import { parseGroundedComplianceFeedResponse } from './complianceFeed.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
+import { HISTORICAL_MA_TRANSACTIONS } from '../data/maTransactions';
+import { getAllTimelineEvents } from '../data/timelines';
+import { parseGroundedComplianceFeedResponse } from './complianceFeed';
 import {
   computeTimelineSummary,
   filterAndSortTimelineEvents,
   isMaTimelineEvent,
-} from './timelineQueries.ts';
+} from './timelineQueries';
 
 describe('Compliance Feed Search Grounding Parser', () => {
   it('parses structured JSON filings, enforcement actions, and press releases and binds verified grounding URLs', () => {

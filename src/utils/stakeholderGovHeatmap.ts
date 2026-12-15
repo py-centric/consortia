@@ -1,5 +1,5 @@
-import type { CorporateEntity, Corporation } from '../types/corporate.ts';
-import { computeJurisdictionRiskScore } from './graphColoring.ts';
+import type { CorporateEntity, Corporation } from '../types/corporate';
+import { computeJurisdictionRiskScore } from './graphColoring';
 
 export type TieHeatBand = 'low' | 'moderate' | 'high' | 'critical';
 

@@ -1,5 +1,5 @@
-import type { CorporationProducts } from '../data/products.ts';
-import type { CorporateEntity, Corporation } from '../types/corporate.ts';
+import type { CorporationProducts } from '../data/products';
+import type { CorporateEntity, Corporation } from '../types/corporate';
 
 export interface OwnershipSunburstNode {
   name: string;

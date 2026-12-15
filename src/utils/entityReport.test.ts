@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
-import { calculateAggregatedJurisdictionRisk } from './aggregatedRisk.ts';
-import { buildEntityReportData, buildEntityReportFilename } from './entityReport.ts';
-import { findMatchingEntityIds } from './graphQueries.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
+import { calculateAggregatedJurisdictionRisk } from './aggregatedRisk';
+import { buildEntityReportData, buildEntityReportFilename } from './entityReport';
+import { findMatchingEntityIds } from './graphQueries';
 
 test('findMatchingEntityIds highlights matching subsidiaries, roles, jurisdictions, and affiliations', () => {
   const alphabet = INITIAL_CORPORATIONS.find((c) => c.id === 'alphabet')!;

@@ -1,6 +1,6 @@
-import { CORPORATION_TIMELINES } from '../data/timelines.ts';
-import type { Corporation } from '../types/corporate.ts';
-import type { CorporateNewsCategory, CorporateNewsItem } from './newsTicker.ts';
+import { CORPORATION_TIMELINES } from '../data/timelines';
+import type { Corporation } from '../types/corporate';
+import type { CorporateNewsCategory, CorporateNewsItem } from './newsTicker';
 
 export type SentimentPolarity = 'positive' | 'negative' | 'neutral';
 

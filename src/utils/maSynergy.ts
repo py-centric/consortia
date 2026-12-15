@@ -1,20 +1,7 @@
-import { getAllTimelineEvents } from '../data/timelines.ts';
-import type {
-  CorporateEntity,
-  CorporateTimelineEvent,
-  Corporation,
-} from '../types/corporate.ts';
-import { computeCorporationSummary } from './corporationStats.ts';
-import {
-  CENTS_PER_BILLION,
-  CENTS_PER_MILLION,
-  applyBpsToCents,
-  centsRatioPct,
-  divRoundHalfUp,
-  formatUsdCentsCompact,
-  scaleCentsByRatio,
-} from './moneyMinorUnits.ts';
-import { parseMoneyToUsdCents } from './portfolioComparison.ts';
+import { getAllTimelineEvents } from '../data/timelines';
+import type { CorporateEntity, CorporateTimelineEvent, Corporation } from '../types/corporate';
+import { computeCorporationSummary } from './corporationStats';
+import { parseMoneyToUsdBillions } from './portfolioComparison';
 
 export type SynergyHorizonMonths = 12 | 24 | 36;
 
@@ -32,7 +19,7 @@ export interface HistoricalDealSummary {
   title: string;
   counterparty: string;
   dealValueLabel: string;
-  dealValueCents: bigint;
+  dealValueUsdB: number;
   category: 'acquisition' | 'joint-venture';
   relatedEntityId?: string;
   strategicImpact: string;
@@ -52,18 +39,18 @@ export interface SubsidiaryIntegrationMetric {
 export interface SynergyQuarterPoint {
   quarterLabel: string;
   quarterNumber: number;
-  costSavingsCents: bigint;
-  revenueUpliftCents: bigint;
-  integrationCostCents: bigint;
-  netSynergyCents: bigint;
-  cumulativeNetCents: bigint;
+  costSavingsUsdB: number;
+  revenueUpliftUsdB: number;
+  integrationCostUsdB: number;
+  netSynergyUsdB: number;
+  cumulativeNetUsdB: number;
 }
 
 export interface SynergyDriverBreakdown {
   id: string;
   label: string;
   kind: 'cost' | 'revenue';
-  annualValueCents: bigint;
+  annualValueUsdB: number;
   formattedValue: string;
   sharePct: number;
   rationale: string;
@@ -72,22 +59,22 @@ export interface SynergyDriverBreakdown {
 export interface MaSynergySimulationResult {
   corporationId: string;
   corporationName: string;
-  baselineRevenueCents: bigint;
+  baselineRevenueUsdB: number;
   targetScopeLabel: string;
   integrationReadinessScore: number;
   readinessBand: 'High Readiness' | 'Moderate Readiness' | 'Complex Integration';
   executionConfidencePct: number;
-  annualCostSavingsCents: bigint;
+  annualCostSavingsUsdB: number;
   formattedCostSavings: string;
   costSavingsPctOfRevenue: number;
-  annualRevenueUpliftCents: bigint;
+  annualRevenueUpliftUsdB: number;
   formattedRevenueUplift: string;
   revenueGrowthPct: number;
-  totalAnnualSynergyCents: bigint;
+  totalAnnualSynergyUsdB: number;
   formattedTotalSynergy: string;
-  oneTimeIntegrationCostCents: bigint;
+  oneTimeIntegrationCostUsdB: number;
   formattedIntegrationCost: string;
-  netAnnualSynergyCents: bigint;
+  netAnnualSynergyUsdB: number;
   formattedNetAnnualSynergy: string;
   ebitdaMarginLiftBps: number;
   paybackMonths: number;
@@ -99,12 +86,29 @@ export interface MaSynergySimulationResult {
 
 const REFERENCE_YEAR = 2026;
 
-export function formatUsdCentsCompactLabel(cents: bigint): string {
-  return formatUsdCentsCompact(cents);
+export function formatUsdBillionsCompact(valueUsdB: number): string {
+  const abs = Math.abs(valueUsdB);
+  const sign = valueUsdB < 0 ? '-' : '';
+  if (abs >= 100) {
+    return `${sign}$${abs.toFixed(1)}B`;
+  }
+  if (abs >= 1) {
+    return `${sign}$${abs.toFixed(2)}B`;
+  }
+  const millions = Math.round(abs * 1000);
+  return `${sign}$${millions}M`;
 }
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
+}
+
+function roundTwo(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function roundOne(value: number): number {
+  return Math.round(value * 10) / 10;
 }
 
 function classifyFriction(
@@ -141,7 +145,7 @@ export function extractHistoricalMaDeals(corporationId: string): HistoricalDealS
       title: ev.title,
       counterparty: ev.counterparty ?? 'Strategic Counterparty',
       dealValueLabel: ev.dealValue ?? 'Undisclosed',
-      dealValueCents: ev.dealValueCents ?? parseMoneyToUsdCents(ev.dealValue),
+      dealValueUsdB: parseMoneyToUsdBillions(ev.dealValue),
       category: ev.category === 'acquisition' ? 'acquisition' : 'joint-venture',
       relatedEntityId: ev.relatedEntityId,
       strategicImpact: ev.strategicImpact,
@@ -158,10 +162,7 @@ export function simulateMaSynergy(
     params.horizonMonths === 12 || params.horizonMonths === 36 ? params.horizonMonths : 24;
 
   const stats = computeCorporationSummary(corporation);
-  const parsedBaselineCents = parseMoneyToUsdCents(corporation.annualRevenue);
-  const minBaselineCents = 250n * 10n * CENTS_PER_MILLION; // $2.5B
-  const baselineRevenueCents =
-    parsedBaselineCents > minBaselineCents ? parsedBaselineCents : minBaselineCents;
+  const baselineRevenueUsdB = Math.max(2.5, parseMoneyToUsdBillions(corporation.annualRevenue));
   const historicalDeals = extractHistoricalMaDeals(corporation.id);
 
   const subsidiariesAndJvs = corporation.entities.filter(
@@ -192,14 +193,9 @@ export function simulateMaSynergy(
     const friction = classifyFriction(entity, corporation.country);
     const frictionPenalty = friction === 'Low' ? 0 : friction === 'Moderate' ? 7 : 16;
     const tenureBonus = Math.min(14, yearsIntegrated * 1.1);
-    const readiness = Math.round(
-      clamp(48 + ownership * 0.42 + tenureBonus - frictionPenalty, 34, 98)
-    );
-    const parsedRevCents = parseMoneyToUsdCents(entity.revenue);
-    const weight =
-      parsedRevCents > 0n
-        ? Number(divRoundHalfUp(parsedRevCents, CENTS_PER_MILLION))
-        : Math.max(1, Math.round(ownership * 50));
+    const readiness = Math.round(clamp(48 + ownership * 0.42 + tenureBonus - frictionPenalty, 34, 98));
+    const parsedRev = parseMoneyToUsdBillions(entity.revenue);
+    const weight = parsedRev > 0 ? parsedRev : Math.max(1, ownership / 20);
 
     return {
       entityId: entity.id,
@@ -257,102 +253,74 @@ export function simulateMaSynergy(
 
   const horizonConfidenceBoost = horizonMonths === 36 ? 7 : horizonMonths === 24 ? 3 : -4;
   const executionConfidencePct = Math.round(
-    clamp(
-      integrationReadinessScore * 0.78 + 16 + horizonConfidenceBoost - (depthPct > 85 ? 5 : 0),
-      42,
-      96
-    )
+    clamp(integrationReadinessScore * 0.78 + 16 + horizonConfidenceBoost - (depthPct > 85 ? 5 : 0), 42, 96)
   );
 
-  let addressableRevenueCents = baselineRevenueCents;
+  // Scope multiplier: single subsidiary models ~28%-55% of group addressable revenue depending on size
+  let addressableRevenueUsdB = baselineRevenueUsdB;
   if (selectedTarget) {
-    const targetRevCents = parseMoneyToUsdCents(selectedTarget.revenue);
-    const minTargetCents = 400n * CENTS_PER_MILLION; // $0.4B
-    if (targetRevCents > 0n) {
-      addressableRevenueCents =
-        targetRevCents < minTargetCents
-          ? minTargetCents
-          : targetRevCents > baselineRevenueCents
-            ? baselineRevenueCents
-            : targetRevCents;
+    const targetRev = parseMoneyToUsdBillions(selectedTarget.revenue);
+    if (targetRev > 0) {
+      addressableRevenueUsdB = clamp(targetRev, 0.4, baselineRevenueUsdB);
     } else {
       const shareFraction =
         selectedMetric ? clamp(selectedMetric.estimatedSynergySharePct / 100, 0.16, 0.6) : 0.28;
-      const scaled = scaleCentsByRatio(baselineRevenueCents, shareFraction);
-      const minShareCents = 500n * CENTS_PER_MILLION; // $0.5B
-      addressableRevenueCents = scaled > minShareCents ? scaled : minShareCents;
+      addressableRevenueUsdB = Math.max(0.5, baselineRevenueUsdB * shareFraction);
     }
   }
 
+  // Cost savings: SG&A, shared IT/ERP, procurement & treasury consolidation (1.8% to ~6.5% of addressable revenue)
   const readinessMultiplier = 0.65 + (integrationReadinessScore / 100) * 0.45;
   const maTrackRecordBoost = 1 + Math.min(0.22, historicalDeals.length * 0.045);
   const costCaptureRate =
     (0.018 + (depthPct / 100) * 0.036) * readinessMultiplier * (0.95 + whollyOwnedShare * 0.18);
-  const annualCostSavingsCents = scaleCentsByRatio(addressableRevenueCents, costCaptureRate);
-  const costSavingsPctOfRevenue = centsRatioPct(
-    annualCostSavingsCents,
-    baselineRevenueCents,
-    1
-  );
+  const annualCostSavingsUsdB = roundTwo(addressableRevenueUsdB * costCaptureRate);
+  const costSavingsPctOfRevenue = roundOne((annualCostSavingsUsdB / baselineRevenueUsdB) * 100);
 
+  // Revenue uplift: cross-subsidiary bundling, channel expansion & R&D commercialization (1.2% to ~6.2%)
   const partnerNetworkBonus = 1 + Math.min(0.18, stats.partnerCount * 0.04);
   const revenueCaptureRate =
     (0.011 + (crossSellPct / 100) * 0.042) *
     maTrackRecordBoost *
     partnerNetworkBonus *
     (0.72 + (integrationReadinessScore / 100) * 0.35);
-  const annualRevenueUpliftCents = scaleCentsByRatio(
-    addressableRevenueCents,
-    revenueCaptureRate
-  );
-  const revenueGrowthPct = centsRatioPct(annualRevenueUpliftCents, baselineRevenueCents, 1);
+  const annualRevenueUpliftUsdB = roundTwo(addressableRevenueUsdB * revenueCaptureRate);
+  const revenueGrowthPct = roundOne((annualRevenueUpliftUsdB / baselineRevenueUsdB) * 100);
 
-  const totalAnnualSynergyCents = annualCostSavingsCents + annualRevenueUpliftCents;
+  const totalAnnualSynergyUsdB = roundTwo(annualCostSavingsUsdB + annualRevenueUpliftUsdB);
 
+  // One-time restructuring & IT systems unification cost scales nonlinearly with integration depth
   const frictionFactor =
     readinessBand === 'High Readiness' ? 0.52 : readinessBand === 'Moderate Readiness' ? 0.68 : 0.86;
   const depthPenalty = 0.8 + Math.pow(depthPct / 100, 1.35) * 0.65;
-  const oneTimeIntegrationCostCents = scaleCentsByRatio(
-    totalAnnualSynergyCents,
-    frictionFactor * depthPenalty
+  const oneTimeIntegrationCostUsdB = roundTwo(
+    totalAnnualSynergyUsdB * frictionFactor * depthPenalty
   );
 
-  const horizonYears = BigInt(horizonMonths / 12);
-  const annualizedIntegrationChargeCents = divRoundHalfUp(
-    oneTimeIntegrationCostCents,
-    horizonYears
-  );
-  const netAnnualSynergyCents = totalAnnualSynergyCents - annualizedIntegrationChargeCents;
+  const annualizedIntegrationCharge = oneTimeIntegrationCostUsdB / (horizonMonths / 12);
+  const netAnnualSynergyUsdB = roundTwo(totalAnnualSynergyUsdB - annualizedIntegrationCharge);
 
+  // EBITDA margin lift in basis points
   const operatingMarginPct = corporation.publicMarketData?.operatingMarginPct ?? 18;
   const marginConversion = 0.28 + clamp(operatingMarginPct / 100, 0.08, 0.45) * 0.45;
-  const incrementalProfitCents =
-    annualCostSavingsCents + scaleCentsByRatio(annualRevenueUpliftCents, marginConversion);
-  const rawBps = Number(
-    divRoundHalfUp(incrementalProfitCents * 10_000n, baselineRevenueCents)
+  const incrementalProfitUsdB = annualCostSavingsUsdB + annualRevenueUpliftUsdB * marginConversion;
+  const ebitdaMarginLiftBps = Math.round(
+    clamp((incrementalProfitUsdB / baselineRevenueUsdB) * 10000, 35, 920)
   );
-  const ebitdaMarginLiftBps = Math.round(clamp(rawBps, 35, 920));
 
-  const monthlyRunRateBenefitCents = divRoundHalfUp(totalAnnualSynergyCents, 12n);
-  const minRunRate = 10n * CENTS_PER_MILLION;
-  const safeMonthlyRunRate =
-    monthlyRunRateBenefitCents > minRunRate ? monthlyRunRateBenefitCents : minRunRate;
+  const monthlyRunRateBenefit = totalAnnualSynergyUsdB / 12;
   const paybackMonths = Math.max(
     4,
-    Number(divRoundHalfUp(oneTimeIntegrationCostCents, safeMonthlyRunRate)) + 3
+    Math.round(oneTimeIntegrationCostUsdB / Math.max(0.01, monthlyRunRateBenefit) + 3)
   );
-
-  const procCostCents = applyBpsToCents(annualCostSavingsCents, 4_200n);
-  const sgaCostCents = applyBpsToCents(annualCostSavingsCents, 3_700n);
-  const treasuryCostCents = annualCostSavingsCents - procCostCents - sgaCostCents;
 
   const costDrivers: SynergyDriverBreakdown[] = [
     {
       id: 'drv-procurement',
       label: 'Shared Procurement & Vendor Scale',
       kind: 'cost',
-      annualValueCents: procCostCents,
-      formattedValue: formatUsdCentsCompact(procCostCents),
+      annualValueUsdB: roundTwo(annualCostSavingsUsdB * 0.42),
+      formattedValue: formatUsdBillionsCompact(annualCostSavingsUsdB * 0.42),
       sharePct: 42,
       rationale: 'Volume rebates and consolidated supplier contracts across operating subsidiaries.',
     },
@@ -360,8 +328,8 @@ export function simulateMaSynergy(
       id: 'drv-sga',
       label: 'SG&A, ERP & Back-Office Unification',
       kind: 'cost',
-      annualValueCents: sgaCostCents,
-      formattedValue: formatUsdCentsCompact(sgaCostCents),
+      annualValueUsdB: roundTwo(annualCostSavingsUsdB * 0.37),
+      formattedValue: formatUsdBillionsCompact(annualCostSavingsUsdB * 0.37),
       sharePct: 37,
       rationale: 'Elimination of duplicate finance, compliance, and cloud infrastructure stacks.',
     },
@@ -369,23 +337,20 @@ export function simulateMaSynergy(
       id: 'drv-treasury',
       label: 'Treasury Pooling & Working Capital',
       kind: 'cost',
-      annualValueCents: treasuryCostCents,
-      formattedValue: formatUsdCentsCompact(treasuryCostCents),
+      annualValueUsdB: roundTwo(annualCostSavingsUsdB * 0.21),
+      formattedValue: formatUsdBillionsCompact(annualCostSavingsUsdB * 0.21),
       sharePct: 21,
       rationale: 'Intra-group liquidity sweeping and lower blended debt funding spreads.',
     },
   ];
-
-  const crossSellRevCents = applyBpsToCents(annualRevenueUpliftCents, 5_600n);
-  const geoRevCents = annualRevenueUpliftCents - crossSellRevCents;
 
   const revenueDrivers: SynergyDriverBreakdown[] = [
     {
       id: 'drv-crosssell',
       label: 'Cross-Subsidiary Channel Bundling',
       kind: 'revenue',
-      annualValueCents: crossSellRevCents,
-      formattedValue: formatUsdCentsCompact(crossSellRevCents),
+      annualValueUsdB: roundTwo(annualRevenueUpliftUsdB * 0.56),
+      formattedValue: formatUsdBillionsCompact(annualRevenueUpliftUsdB * 0.56),
       sharePct: 56,
       rationale: 'Selling flagship products into acquired distribution and enterprise accounts.',
     },
@@ -393,8 +358,8 @@ export function simulateMaSynergy(
       id: 'drv-geo',
       label: 'Geographic & Platform Monetization',
       kind: 'revenue',
-      annualValueCents: geoRevCents,
-      formattedValue: formatUsdCentsCompact(geoRevCents),
+      annualValueUsdB: roundTwo(annualRevenueUpliftUsdB * 0.44),
+      formattedValue: formatUsdBillionsCompact(annualRevenueUpliftUsdB * 0.44),
       sharePct: 44,
       rationale: 'Accelerating product rollouts across existing international regulatory footprints.',
     },
@@ -404,63 +369,59 @@ export function simulateMaSynergy(
 
   const quarterCount = horizonMonths / 3;
   const horizonCurve: SynergyQuarterPoint[] = [];
-  let cumulativeNetCents = 0n;
-  const quarterCostBaseCents = divRoundHalfUp(annualCostSavingsCents, 4n);
-  const quarterRevBaseCents = divRoundHalfUp(annualRevenueUpliftCents, 4n);
+  let cumulativeNet = 0;
 
   for (let q = 1; q <= quarterCount; q++) {
     const progress = q / quarterCount;
+    // Cost savings ramp earlier (concave curve); revenue synergies follow an S-curve
     const costRamp = Math.pow(progress, 0.72);
     const revRamp = Math.pow(progress, 1.38);
-    const quarterCostSavingsCents = scaleCentsByRatio(quarterCostBaseCents, costRamp);
-    const quarterRevenueUpliftCents = scaleCentsByRatio(quarterRevBaseCents, revRamp);
+    const quarterCostSavings = roundTwo((annualCostSavingsUsdB / 4) * costRamp);
+    const quarterRevenueUplift = roundTwo((annualRevenueUpliftUsdB / 4) * revRamp);
 
+    // One-time integration expense front-loaded into first 50% of quarters
     const normalizedExpenseWeight =
       q <= Math.ceil(quarterCount / 2)
         ? 0.78 / Math.ceil(quarterCount / 2)
         : 0.22 / Math.max(1, quarterCount - Math.ceil(quarterCount / 2));
 
-    const quarterIntegrationCostCents = scaleCentsByRatio(
-      oneTimeIntegrationCostCents,
-      normalizedExpenseWeight
+    const quarterIntegrationCost = roundTwo(oneTimeIntegrationCostUsdB * normalizedExpenseWeight);
+    const netSynergy = roundTwo(
+      quarterCostSavings + quarterRevenueUplift - quarterIntegrationCost
     );
-    const netSynergyCents =
-      quarterCostSavingsCents + quarterRevenueUpliftCents - quarterIntegrationCostCents;
-    cumulativeNetCents += netSynergyCents;
+    cumulativeNet = roundTwo(cumulativeNet + netSynergy);
 
     horizonCurve.push({
       quarterLabel: `Q${q}`,
       quarterNumber: q,
-      costSavingsCents: quarterCostSavingsCents,
-      revenueUpliftCents: quarterRevenueUpliftCents,
-      integrationCostCents: quarterIntegrationCostCents,
-      netSynergyCents,
-      cumulativeNetCents,
+      costSavingsUsdB: quarterCostSavings,
+      revenueUpliftUsdB: quarterRevenueUplift,
+      integrationCostUsdB: quarterIntegrationCost,
+      netSynergyUsdB: netSynergy,
+      cumulativeNetUsdB: cumulativeNet,
     });
   }
-
-  void CENTS_PER_BILLION;
 
   return {
     corporationId: corporation.id,
     corporationName: corporation.shortName,
-    baselineRevenueCents,
+    baselineRevenueUsdB: roundTwo(baselineRevenueUsdB),
     targetScopeLabel,
     integrationReadinessScore,
     readinessBand,
     executionConfidencePct,
-    annualCostSavingsCents,
-    formattedCostSavings: formatUsdCentsCompact(annualCostSavingsCents),
+    annualCostSavingsUsdB,
+    formattedCostSavings: formatUsdBillionsCompact(annualCostSavingsUsdB),
     costSavingsPctOfRevenue,
-    annualRevenueUpliftCents,
-    formattedRevenueUplift: formatUsdCentsCompact(annualRevenueUpliftCents),
+    annualRevenueUpliftUsdB,
+    formattedRevenueUplift: formatUsdBillionsCompact(annualRevenueUpliftUsdB),
     revenueGrowthPct,
-    totalAnnualSynergyCents,
-    formattedTotalSynergy: formatUsdCentsCompact(totalAnnualSynergyCents),
-    oneTimeIntegrationCostCents,
-    formattedIntegrationCost: formatUsdCentsCompact(oneTimeIntegrationCostCents),
-    netAnnualSynergyCents,
-    formattedNetAnnualSynergy: formatUsdCentsCompact(netAnnualSynergyCents),
+    totalAnnualSynergyUsdB,
+    formattedTotalSynergy: formatUsdBillionsCompact(totalAnnualSynergyUsdB),
+    oneTimeIntegrationCostUsdB,
+    formattedIntegrationCost: formatUsdBillionsCompact(oneTimeIntegrationCostUsdB),
+    netAnnualSynergyUsdB,
+    formattedNetAnnualSynergy: formatUsdBillionsCompact(netAnnualSynergyUsdB),
     ebitdaMarginLiftBps,
     paybackMonths,
     historicalDeals,

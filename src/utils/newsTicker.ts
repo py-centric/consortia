@@ -158,7 +158,7 @@ function parseBulletFallback(rawText: string): Array<Record<string, unknown>> {
     .filter((line) => line.length >= 20);
 
   return lines.slice(0, 6).map((line) => {
-    const parts = line.split(/\s+[ - --]\s+/);
+    const parts = line.split(/\s+[---]\s+/);
     const headline = (parts[0] ?? line).replace(/\*\*/g, '').trim();
     const summary = parts.slice(1).join(' - ').replace(/\*\*/g, '').trim();
     return {

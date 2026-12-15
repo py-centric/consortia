@@ -3,7 +3,7 @@ import {
   sanitizeHttpUrl,
   type GroundingSource,
   type RawGroundingChunk,
-} from './newsTicker.ts';
+} from './newsTicker';
 
 export type FilingEventKind = 'public-filing' | 'governance-change';
 

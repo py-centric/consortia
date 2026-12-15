@@ -1,5 +1,5 @@
-import type { CorporateTimelineEvent, Corporation } from '../types/corporate.ts';
-import type { CorporationProducts } from './products.ts';
+import type { CorporateTimelineEvent, Corporation } from '../types/corporate';
+import type { CorporationProducts } from './products';
 
 export const GLOBAL_PEER_CORPORATIONS: Corporation[] = [
   {

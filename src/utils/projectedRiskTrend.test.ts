@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
-import { CORPORATION_PRODUCTS } from '../data/products.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
+import { CORPORATION_PRODUCTS } from '../data/products';
 import {
   CORPORATION_TIMELINES,
   getUpcomingCorporateEvents,
-} from '../data/timelines.ts';
-import { calculateAggregatedJurisdictionRisk } from './aggregatedRisk.ts';
-import { buildJurisdictionHeatmap } from './geospatialHeatmap.ts';
-import { computeJurisdictionHeatMap } from './graphColoring.ts';
-import { computeGlobalInterlocks } from './graphQueries.ts';
-import { buildProjectedRiskTrend } from './projectedRiskTrend.ts';
+} from '../data/timelines';
+import { calculateAggregatedJurisdictionRisk } from './aggregatedRisk';
+import { buildJurisdictionHeatmap } from './geospatialHeatmap';
+import { computeJurisdictionHeatMap } from './graphColoring';
+import { computeGlobalInterlocks } from './graphQueries';
+import { buildProjectedRiskTrend } from './projectedRiskTrend';
 
 test('South African corporate library includes 10 JSE groups with products, timelines, geospatial mapping, and PIC interlocks', () => {
   const saCorps = INITIAL_CORPORATIONS.filter((c) => c.country === 'South Africa');

@@ -1,14 +1,5 @@
-import type { CorporationProducts, ProductDivision, ProductOffering } from '../data/products.ts';
-import type { CorporateEntity, Corporation } from '../types/corporate.ts';
-import {
-  CENTS_PER_BILLION,
-  CENTS_PER_MILLION,
-  centsRatio,
-  centsRatioPct,
-  divRoundHalfUp,
-  parseMoneyStringToUsdCents,
-  scaleCentsByRatio,
-} from './moneyMinorUnits.ts';
+import type { CorporationProducts, ProductDivision, ProductOffering } from '../data/products';
+import type { CorporateEntity, Corporation } from '../types/corporate';
 
 export type ProductMacroCategory = 'Software' | 'Hardware' | 'Services';
 
@@ -27,7 +18,7 @@ export interface ProductTreemapItem {
   scaleMetric: string;
   summary: string;
   launched?: number;
-  revenueCents: bigint;
+  revenueUsdB: number;
   revenueSharePct: number;
   marketShareContributionPct: number;
   segmentMarketSharePct: number;
@@ -40,7 +31,7 @@ export interface ProductTreemapItem {
 export interface ProductTreemapSummary {
   corporationId: string;
   metricMode: TreemapMetricMode;
-  totalTrackedRevenueCents: bigint;
+  totalTrackedRevenueUsdB: number;
   corporateMarketSharePct: number;
   items: ProductTreemapItem[];
   categoryTotals: Array<{
@@ -62,7 +53,7 @@ export interface EntityOfferingDivisionGroup {
     offering: ProductOffering;
     macroCategory: ProductMacroCategory;
     revenueSharePct: number;
-    revenueCents: bigint;
+    revenueUsdB: number;
   }>;
 }
 
@@ -80,9 +71,9 @@ export interface EntityOfferingsTreeResult {
 }
 
 const MACRO_CATEGORY_COLORS: Record<ProductMacroCategory, string> = {
-  Software: '#4F46E5',
-  Hardware: '#0284C7',
-  Services: '#0D9488',
+  Software: '#4F46E5', // Indigo 600
+  Hardware: '#0284C7', // Sky 600
+  Services: '#0D9488', // Teal 600
 };
 
 const DIVISION_PALETTES: Record<ProductMacroCategory, string[]> = {
@@ -93,18 +84,47 @@ const DIVISION_PALETTES: Record<ProductMacroCategory, string[]> = {
 
 /**
  * Parses monetary figures like "$206.4B", "€63.5B", "¥41.2T", "₩111.1T", "$790M", "R140B"
- * into normalized USD minor-unit cents (`bigint`) per [INV-ZAR-CENTS].
+ * into an approximate USD Billions scalar for consistent treemap area sizing.
  */
-export function parseRevenueToUsdCents(raw?: string): bigint | null {
-  const cents = parseMoneyStringToUsdCents(raw);
-  return cents > 0n ? cents : null;
+export function parseRevenueToUsdBillions(raw?: string): number | null {
+  if (!raw) return null;
+  const cleaned = raw.replace(/,/g, '').trim();
+  const match = cleaned.match(/([$€£¥₩R])?\s*([0-9]+(?:\.[0-9]+)?)\s*([TBMK])?/i);
+  if (!match) return null;
+
+  const currency = (match[1] ?? '$').toUpperCase();
+  const num = Number(match[2]);
+  if (!Number.isFinite(num) || num <= 0) return null;
+
+  const unit = (match[3] ?? 'B').toUpperCase();
+  let inLocalBillions = num;
+  if (unit === 'T') inLocalBillions = num * 1000;
+  else if (unit === 'M') inLocalBillions = num / 1000;
+  else if (unit === 'K') inLocalBillions = num / 1_000_000;
+
+  // Approximate stable FX conversion to USD Billions so multi-currency groups size consistently
+  const fxToUsd: Record<string, number> = {
+    $: 1,
+    '€': 1.08,
+    '£': 1.27,
+    '¥': 0.0067,
+    '₩': 0.00073,
+    R: 0.055,
+  };
+
+  return Number((inLocalBillions * (fxToUsd[currency] ?? 1)).toFixed(3));
 }
 
+/**
+ * Classifies a product or service offering into one of three multi-level macro categories:
+ * Software, Hardware, or Services.
+ */
 export function classifyOfferingMacroCategory(offering: ProductOffering): ProductMacroCategory {
   const cat = offering.category.toLowerCase();
   const name = offering.name.toLowerCase();
   const combined = `${cat} ${name} ${offering.summary.toLowerCase()}`;
 
+  // Explicit hardware signals first (so "Hardware/SW" or silicon/devices land under Hardware)
   if (
     /\b(hardware|device|devices|smartphone|phone|pixel|tensor|console|playstation 5|handset|silicon|semiconductor|dram|hbm|oled|display|sensor|cmos|wearable|watch|lidar|suv|pickup|truck|vehicle|vehicles|airliner|widebody|rocket|launch system|mri|ct scanner|plc|ore|platinum|palladium|diamond|equipment)\b/i.test(
       `${cat} ${name}`
@@ -118,6 +138,7 @@ export function classifyOfferingMacroCategory(offering: ProductOffering): Produc
     cat.includes('minerals') ||
     cat.includes('diagnostic imaging')
   ) {
+    // Keep Arm IP architecture & Arene OS under Software unless physical device
     if (
       /\b(os|operating system|architecture|ip|software|xcelerator|plm)\b/i.test(`${cat} ${name}`) &&
       !cat.includes('hardware') &&
@@ -130,6 +151,7 @@ export function classifyOfferingMacroCategory(offering: ProductOffering): Produc
     return 'Hardware';
   }
 
+  // Explicit software & AI model / platform signals
   if (
     /\b(software|os|browser|operating system|cloud infrastructure|ai platform|foundation model|multimodal ai|ai assistant|developer ai|generative video|generative media|computational biology|retrieval|vector|search|productivity suite|platform|app|super-app|digital banking|fintech|wallet|xcelerator|plm|arene)\b/i.test(
       `${cat} ${name}`
@@ -137,6 +159,7 @@ export function classifyOfferingMacroCategory(offering: ProductOffering): Produc
     combined.includes('operating system') ||
     combined.includes('foundation model')
   ) {
+    // Distinguish transaction/advertising/media/banking services when category is clearly service-led
     if (
       cat.includes('advertising') ||
       cat.includes('streaming') ||
@@ -154,10 +177,12 @@ export function classifyOfferingMacroCategory(offering: ProductOffering): Produc
     return 'Software';
   }
 
+  // Default to Services for commerce, media, banking, insurance, logistics, telecom, healthcare, energy
   return 'Services';
 }
 
 const OFFERING_WEIGHT_OVERRIDES: Record<string, number> = {
+  // Alphabet realistic revenue weights within divisions
   'prod-gads': 0.72,
   'prod-gsearch': 0.21,
   'prod-gmaps': 0.07,
@@ -177,6 +202,7 @@ const OFFERING_WEIGHT_OVERRIDES: Record<string, number> = {
   'prod-waymo-driver': 0.32,
   'prod-verily-viewpoint': 0.72,
   'prod-verily-watch': 0.28,
+  // OpenAI weights
   'prod-chatgpt': 0.84,
   'prod-sora': 0.16,
   'prod-openai-api': 0.56,
@@ -191,38 +217,37 @@ function getOfferingIntraDivisionWeights(offerings: ProductOffering[]): number[]
     if (OFFERING_WEIGHT_OVERRIDES[o.id] !== undefined) {
       return OFFERING_WEIGHT_OVERRIDES[o.id];
     }
+    // Deterministic descending decay by flagship order (1st offering is flagship)
     return Math.max(0.22, 1 - idx * 0.26);
   });
   const sum = raw.reduce((acc, w) => acc + w, 0) || 1;
   return raw.map((w) => w / sum);
 }
 
-function getDivisionRevenueCents(
+function getDivisionRevenueUsdB(
   division: ProductDivision,
   corporation: Corporation,
   totalDivisions: number
-): bigint {
-  const parsedSeg = parseRevenueToUsdCents(division.segmentRevenue);
-  if (parsedSeg !== null && parsedSeg > 0n) {
+): number {
+  const parsedSeg = parseRevenueToUsdBillions(division.segmentRevenue);
+  if (parsedSeg !== null && parsedSeg > 0) {
     return parsedSeg;
   }
 
   const subEntity = corporation.entities.find((e) => e.id === division.subsidiaryEntityId);
-  const parsedEntity = parseRevenueToUsdCents(subEntity?.revenue);
-  if (parsedEntity !== null && parsedEntity > 0n) {
+  const parsedEntity = parseRevenueToUsdBillions(subEntity?.revenue);
+  if (parsedEntity !== null && parsedEntity > 0) {
     return parsedEntity;
   }
 
-  const corpRevCents =
-    parseRevenueToUsdCents(corporation.annualRevenue) ?? 20n * CENTS_PER_BILLION;
-  const denomScaled = BigInt(Math.max(10, Math.round(totalDivisions * 2.4 * 10)));
-  return divRoundHalfUp(corpRevCents * 10n, denomScaled);
+  const corpRev = parseRevenueToUsdBillions(corporation.annualRevenue) ?? 20;
+  return Number((corpRev / Math.max(1, totalDivisions * 2.4)).toFixed(2));
 }
 
 function shortenOfferingName(name: string): string {
   const withoutParens = name.replace(/\s*\([^)]*\)/g, '').trim();
   if (withoutParens.length <= 28) return withoutParens;
-  return `${withoutParens.slice(0, 26).trim()}...`;
+  return `${withoutParens.slice(0, 26).trim()}…`;
 }
 
 export function buildProductTreemapData(
@@ -235,39 +260,39 @@ export function buildProductTreemapData(
     return {
       corporationId: corporation.id,
       metricMode,
-      totalTrackedRevenueCents: 0n,
+      totalTrackedRevenueUsdB: 0,
       corporateMarketSharePct: corporation.marketSharePct,
       items: [],
       categoryTotals: [],
     };
   }
 
-  const divisionRevenuesCents = divisions.map((div) =>
-    getDivisionRevenueCents(div, corporation, divisions.length)
+  const divisionRevenues = divisions.map((div) =>
+    getDivisionRevenueUsdB(div, corporation, divisions.length)
   );
-  const totalTrackedRevenueCents = divisionRevenuesCents.reduce((sum, v) => sum + v, 0n);
+  const totalTrackedRevenueUsdB = Number(
+    divisionRevenues.reduce((sum, v) => sum + v, 0).toFixed(2)
+  );
 
+  // Market share multipliers reward high-share consumer/category-defining platforms
   const rawItems: Array<{
     offering: ProductOffering;
     division: ProductDivision;
     divIndex: number;
     macroCategory: ProductMacroCategory;
-    revenueCents: bigint;
+    revenueUsdB: number;
     marketWeight: number;
   }> = [];
 
-  const minOfferingRevCents = 50n * CENTS_PER_MILLION; // $50M
-
   divisions.forEach((division, divIndex) => {
-    const divRevCents = divisionRevenuesCents[divIndex];
+    const divRev = divisionRevenues[divIndex];
     const weights = getOfferingIntraDivisionWeights(division.offerings);
 
     division.offerings.forEach((offering, offIndex) => {
       const macroCategory = classifyOfferingMacroCategory(offering);
-      const scaledCents = scaleCentsByRatio(divRevCents, weights[offIndex] ?? 1);
-      const revCents =
-        scaledCents > minOfferingRevCents ? scaledCents : minOfferingRevCents;
+      const revUsdB = Number(Math.max(0.05, divRev * (weights[offIndex] ?? 1)).toFixed(2));
 
+      // Market share footprint weight blends revenue scale + flagship market leadership signals
       const scaleText = offering.scaleMetric.toLowerCase();
       const leadershipBoost =
         scaleText.includes('#1') ||
@@ -282,37 +307,33 @@ export function buildProductTreemapData(
             ? 1.18
             : 1.0;
 
-      const revScalarBillions = centsRatio(revCents, CENTS_PER_BILLION, 2);
-      const marketWeight = Math.pow(Math.max(0.05, revScalarBillions), 0.72) * leadershipBoost;
+      // Ensure smaller strategic/growth units still get meaningful visibility in market-share mode
+      const marketWeight = Math.pow(revUsdB, 0.72) * leadershipBoost;
 
       rawItems.push({
         offering,
         division,
         divIndex,
         macroCategory,
-        revenueCents: revCents,
+        revenueUsdB: revUsdB,
         marketWeight,
       });
     });
   });
 
-  const totalRevCents = rawItems.reduce((s, r) => s + r.revenueCents, 0n);
-  const safeTotalRevCents = totalRevCents > 0n ? totalRevCents : 1n;
+  const totalRev = rawItems.reduce((s, r) => s + r.revenueUsdB, 0) || 1;
   const totalMarketWeight = rawItems.reduce((s, r) => s + r.marketWeight, 0) || 1;
 
   const items: ProductTreemapItem[] = rawItems
     .map((entry) => {
-      const revenueSharePct = centsRatioPct(entry.revenueCents, safeTotalRevCents, 1);
+      const revenueSharePct = Number(((entry.revenueUsdB / totalRev) * 100).toFixed(1));
       const marketShareContributionPct = Number(
         ((entry.marketWeight / totalMarketWeight) * 100).toFixed(1)
       );
       const segmentMarketSharePct = Number(
         Math.min(
           94.0,
-          Math.max(
-            2.4,
-            corporation.marketSharePct * (0.45 + (marketShareContributionPct / 100) * 1.35)
-          )
+          Math.max(2.4, corporation.marketSharePct * (0.45 + (marketShareContributionPct / 100) * 1.35))
         ).toFixed(1)
       );
 
@@ -320,9 +341,7 @@ export function buildProductTreemapData(
       const fill = palette[entry.divIndex % palette.length];
 
       const value =
-        metricMode === 'revenue'
-          ? centsRatio(entry.revenueCents, CENTS_PER_BILLION, 2)
-          : marketShareContributionPct;
+        metricMode === 'revenue' ? entry.revenueUsdB : marketShareContributionPct;
 
       return {
         id: entry.offering.id,
@@ -337,7 +356,7 @@ export function buildProductTreemapData(
         scaleMetric: entry.offering.scaleMetric,
         summary: entry.offering.summary,
         launched: entry.offering.launched,
-        revenueCents: entry.revenueCents,
+        revenueUsdB: entry.revenueUsdB,
         revenueSharePct,
         marketShareContributionPct,
         segmentMarketSharePct,
@@ -368,13 +387,21 @@ export function buildProductTreemapData(
   return {
     corporationId: corporation.id,
     metricMode,
-    totalTrackedRevenueCents,
+    totalTrackedRevenueUsdB,
     corporateMarketSharePct: corporation.marketSharePct,
     items,
     categoryTotals,
   };
 }
 
+/**
+ * Resolves the relevant product & service divisions for ANY selected entity on the map
+ * (Parent Holding, Subsidiary, Executive, Board Member, or Partner/JV), then organizes
+ * them into a 3-level drill-down tree:
+ *   Level 1: Macro Category (Software, Hardware, Services)
+ *   Level 2: Operating Division / Business Unit
+ *   Level 3: Individual Product or Service Line
+ */
 export function buildEntityOfferingsTree(
   corporation: Corporation,
   entity: CorporateEntity,
@@ -396,16 +423,16 @@ export function buildEntityOfferingsTree(
     matchedDivisions = divisions;
     scopeLabel = 'Consolidated Group Portfolio';
   } else {
+    // 1. Direct match on subsidiaryEntityId
     const direct = divisions.filter((d) => d.subsidiaryEntityId === entity.id);
     if (direct.length > 0) {
       matchedDivisions = direct;
       scopeLabel = 'Direct Subsidiary Offerings';
     } else {
+      // 2. Child subsidiaries owned/JV'd by this entity
       const childIds = new Set(
         corporation.edges
-          .filter(
-            (e) => e.source === entity.id && (e.kind === 'owns' || e.kind === 'joint-venture')
-          )
+          .filter((e) => e.source === entity.id && (e.kind === 'owns' || e.kind === 'joint-venture'))
           .map((e) => e.target)
       );
       const nested = divisions.filter((d) => childIds.has(d.subsidiaryEntityId));
@@ -413,6 +440,7 @@ export function buildEntityOfferingsTree(
         matchedDivisions = nested;
         scopeLabel = 'Sub-Unit Offerings';
       } else {
+        // 3. Executives, board members, or partners connected to subsidiaries or parent
         const targetEntityIds = corporation.edges
           .filter((e) => e.source === entity.id)
           .map((e) => e.target);
@@ -424,6 +452,7 @@ export function buildEntityOfferingsTree(
               ? 'Partnered Operating Units'
               : `Overseen via ${ledDivs[0].subsidiaryName}`;
         } else {
+          // Top-level group CEO / Chair / Institutional shareholder governs consolidated group
           matchedDivisions = divisions;
           scopeLabel =
             entity.type === 'board' || entity.type === 'executive'
@@ -461,7 +490,7 @@ export function groupDivisionsIntoMacroTree(
             offering: off,
             macroCategory,
             revenueSharePct: metric?.revenueSharePct ?? 0,
-            revenueCents: metric?.revenueCents ?? 0n,
+            revenueUsdB: metric?.revenueUsdB ?? 0,
           };
         });
 

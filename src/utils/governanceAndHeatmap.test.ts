@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
-import { computeGovernanceMaturity } from './governanceMaturity.ts';
-import { buildExecutiveGovernmentHeatmap } from './stakeholderGovHeatmap.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
+import { computeGovernanceMaturity } from './governanceMaturity';
+import { buildExecutiveGovernmentHeatmap } from './stakeholderGovHeatmap';
 
 test('buildExecutiveGovernmentHeatmap generates valid node-link ties for all 18 corporations and highlights selected executives', () => {
   assert.ok(INITIAL_CORPORATIONS.length >= 18);

@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
-import type { CorporateEdge, CorporateEntity, Corporation } from '../types/corporate.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
+import type { CorporateEdge, CorporateEntity, Corporation } from '../types/corporate';
 import {
   AGGREGATED_RISK_HIGH_THRESHOLD,
   calculateAggregatedJurisdictionRisk,
-} from './aggregatedRisk.ts';
-import { buildBoardInterlockMatrix } from './interlockMatrix.ts';
+} from './aggregatedRisk';
+import { buildBoardInterlockMatrix } from './interlockMatrix';
 import {
   applyRelationshipModification,
   evaluateRiskThresholdAlert,
-} from './riskNotifications.ts';
+} from './riskNotifications';
 
 test('all tracked global and South African corporations include valid marketSharePct and marketShareSegment', () => {
   assert.ok(INITIAL_CORPORATIONS.length >= 18, `Expected >= 18 corporations, got ${INITIAL_CORPORATIONS.length}`);

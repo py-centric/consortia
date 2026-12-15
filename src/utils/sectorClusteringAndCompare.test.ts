@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
-import type { CorporateEntity } from '../types/corporate.ts';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
+import type { CorporateEntity } from '../types/corporate';
 import {
   buildEntityQuickCompare,
   suggestQuickComparePeers,
-} from './entityQuickCompare.ts';
-import { computeGraphBounds, computeGraphLayout } from './graphLayout.ts';
+} from './entityQuickCompare';
+import { computeGraphBounds, computeGraphLayout } from './graphLayout';
 import {
   classifyRoleOrSector,
   computeSectorClusterLayout,
-} from './sectorClustering.ts';
+} from './sectorClustering';
 
 function rectsOverlap(
   a: { x: number; y: number; width: number; height: number },

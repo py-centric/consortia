@@ -1,38 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INITIAL_CORPORATIONS } from '../data/corporations.ts';
-import { buildJurisdictionHeatmap, resolveEntityCountry } from './geospatialHeatmap.ts';
+import worldAtlasRaw from 'world-atlas/countries-110m.json';
+import { INITIAL_CORPORATIONS } from '../data/corporations';
+import { buildJurisdictionHeatmap, resolveEntityCountry } from './geospatialHeatmap';
 
-// Canonical ISO 3166-1 numeric country IDs present in world-atlas/countries-110m.json
-const ATLAS_COUNTRY_IDS = new Set([
-  '036', // AU - Australia
-  '072', // BW - Botswana
-  '076', // BR - Brazil
-  '124', // CA - Canada
-  '156', // CN - China
-  '208', // DK - Denmark
-  '250', // FR - France
-  '276', // DE - Germany
-  '288', // GH - Ghana
-  '356', // IN - India
-  '372', // IE - Ireland
-  '380', // IT - Italy
-  '392', // JP - Japan
-  '404', // KE - Kenya
-  '410', // KR - South Korea
-  '508', // MZ - Mozambique
-  '516', // NA - Namibia
-  '528', // NL - Netherlands
-  '566', // NG - Nigeria
-  '578', // NO - Norway
-  '710', // ZA - South Africa
-  '724', // ES - Spain
-  '752', // SE - Sweden
-  '756', // CH - Switzerland
-  '818', // EG - Egypt
-  '826', // GB - United Kingdom
-  '840', // US - United States
-]);
+const ATLAS_COUNTRY_IDS = new Set(
+  (worldAtlasRaw as { objects: { countries: { geometries: Array<{ id?: string | number }> } } })
+    .objects.countries.geometries.map((g) => String(g.id ?? '').padStart(3, '0'))
+);
 
 test('resolveEntityCountry maps every corporation entity to a valid world-atlas ISO numeric ID', () => {
   for (const corp of INITIAL_CORPORATIONS) {

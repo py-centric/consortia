@@ -1,6 +1,13 @@
-import type { CorporateEntity, Corporation, EntityType } from '../types/corporate.ts';
-import { ENTITY_VISUALS } from './entityStyles.ts';
-import { computeJurisdictionHeatMap } from './graphColoring.ts';
+import type { CorporateEntity, Corporation, EntityType } from '../types/corporate';
+import {
+  formatEntityComplianceFrameworksLabel,
+  formatEntityRiskCategoryLabel,
+  getEntityComplianceTag,
+  type BatchComplianceTagStore,
+} from './batchComplianceTagging';
+import { computeCorporationEntityEsgMap } from './entityEsgRating';
+import { ENTITY_VISUALS } from './entityStyles';
+import { computeJurisdictionHeatMap } from './graphColoring';
 
 const FORMULA_INJECTION_PREFIXES = ['=', '+', '-', '@', '\t', '\r'];
 
@@ -50,22 +57,28 @@ export const DIRECTORY_CSV_HEADERS = [
   'Jurisdiction',
   'Jurisdiction Risk Score',
   'Risk Tier',
+  'ESG Rating',
+  'ESG Score',
   'Ownership Stake (%)',
   'Since Year',
   'Annual Revenue',
+  'Compliance Frameworks',
+  'Assigned Risk Posture',
   'Summary',
 ] as const;
 
 /**
  * Generates a UTF-8 BOM-prefixed RFC 4180 CSV export for the currently visible
  * directory rows (preserving active filters and sort order) enriched with each
- * entity's live jurisdiction risk rating.
+ * entity's live jurisdiction risk rating and batch compliance framework tags.
  */
 export function buildDirectoryCsv(
   corporation: Corporation,
-  visibleRows: CorporateEntity[]
+  visibleRows: CorporateEntity[],
+  complianceTagStore: BatchComplianceTagStore = {}
 ): string {
   const heatSummary = computeJurisdictionHeatMap(corporation);
+  const esgMap = computeCorporationEntityEsgMap(corporation);
   const lines: string[] = [
     DIRECTORY_CSV_HEADERS.map((h) => escapeCsvCell(h)).join(','),
   ];
@@ -75,6 +88,12 @@ export function buildDirectoryCsv(
     const heat = heatSummary.byEntityId.get(entity.id);
     const riskScore = heat ? heat.riskScore : '';
     const riskTier = heat ? heat.heatLabel : '';
+    const esg = esgMap.get(entity.id);
+    const tagRecord = getEntityComplianceTag(
+      complianceTagStore,
+      corporation.id,
+      entity.id
+    );
 
     const cells = [
       corporation.name,
@@ -86,9 +105,13 @@ export function buildDirectoryCsv(
       entity.jurisdiction,
       riskScore,
       riskTier,
+      esg ? esg.grade : '',
+      esg ? esg.score : '',
       entity.ownershipPct !== undefined ? entity.ownershipPct : '',
       entity.sinceYear !== undefined ? entity.sinceYear : '',
       entity.revenue ?? '',
+      formatEntityComplianceFrameworksLabel(tagRecord),
+      formatEntityRiskCategoryLabel(tagRecord),
       entity.summary,
     ];
 

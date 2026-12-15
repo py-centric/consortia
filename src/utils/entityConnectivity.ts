@@ -1,95 +1,7 @@
-import { getAllTimelineEvents } from '../data/timelines.ts';
-import type { Corporation } from '../types/corporate.ts';
-import { computeGlobalInterlocks } from './graphQueries.ts';
-
-export interface ChordSubgroup {
-  index: number;
-  startAngle: number;
-  endAngle: number;
-  value: number;
-}
-
-export interface Chord {
-  source: ChordSubgroup;
-  target: ChordSubgroup;
-}
-
-export interface ChordGroup {
-  index: number;
-  startAngle: number;
-  endAngle: number;
-  value: number;
-}
-
-export type Chords = Chord[] & { groups: ChordGroup[] };
-
-function computeChordLayout(matrix: number[][], padAngle: number): Chords {
-  const n = matrix.length;
-  const groupSums = matrix.map((row) => row.reduce((s, v) => s + Math.max(0, v), 0));
-  const totalSum = groupSums.reduce((s, v) => s + v, 0);
-  const activeCount = groupSums.filter((s) => s > 0).length;
-
-  const groups: ChordGroup[] = [];
-  const subgroups = new Map<string, ChordSubgroup>();
-
-  const k =
-    totalSum > 0
-      ? Math.max(0, (2 * Math.PI - padAngle * activeCount) / totalSum)
-      : 0;
-
-  let currentAngle = 0;
-  for (let i = 0; i < n; i++) {
-    const startAngle = currentAngle;
-    const sum = groupSums[i];
-    if (sum > 0) {
-      const targetOrder = Array.from({ length: n }, (_, j) => j)
-        .filter((j) => matrix[i][j] > 0)
-        .sort((a, b) => matrix[i][b] - matrix[i][a]);
-
-      for (const j of targetOrder) {
-        const val = matrix[i][j];
-        const subStart = currentAngle;
-        const subEnd = subStart + val * k;
-        subgroups.set(`${i}-${j}`, {
-          index: i,
-          startAngle: subStart,
-          endAngle: subEnd,
-          value: val,
-        });
-        currentAngle = subEnd;
-      }
-      groups.push({
-        index: i,
-        startAngle,
-        endAngle: currentAngle,
-        value: sum,
-      });
-      currentAngle += padAngle;
-    } else {
-      groups.push({
-        index: i,
-        startAngle,
-        endAngle: startAngle,
-        value: 0,
-      });
-    }
-  }
-
-  const chordsList: Chord[] = [];
-  for (let i = 0; i < n; i++) {
-    for (let j = i; j < n; j++) {
-      const source = subgroups.get(`${i}-${j}`);
-      const target = subgroups.get(`${j}-${i}`);
-      if (source && target && (source.value > 0 || target.value > 0)) {
-        chordsList.push({ source, target });
-      }
-    }
-  }
-
-  const result = chordsList as Chords;
-  result.groups = groups;
-  return result;
-}
+import { chord, type Chords } from 'd3-chord';
+import { getAllTimelineEvents } from '../data/timelines';
+import type { Corporation } from '../types/corporate';
+import { computeGlobalInterlocks } from './graphQueries';
 
 export type ConnectivityFilterMode = 'all' | 'joint-venture' | 'board-interlock';
 
@@ -710,8 +622,11 @@ export function buildEntityConnectivityModel(
     })
   );
 
-  // Compute symmetric Chord geometry using zero-dependency pure TS layout
-  const chords = computeChordLayout(matrix, 0.055);
+  // Compute D3 Chord geometry
+  const chordGenerator = chord()
+    .padAngle(0.055)
+    .sortSubgroups((a, b) => b - a);
+  const chords = chordGenerator(matrix);
 
   // Build nodes metadata
   const nodes: ConnectivityPlayerNode[] = [

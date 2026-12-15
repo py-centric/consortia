@@ -1,42 +1,5 @@
-import type { EntityReportData } from './entityReport.ts';
-
-export interface JsPdfDocumentLike {
-  internal: { pageSize: { getWidth(): number; getHeight(): number } };
-  addPage(): void;
-  setFont(fontName: string, fontStyle?: string): void;
-  setFontSize(size: number): void;
-  setTextColor(r: number, g: number, b: number): void;
-  setDrawColor(r: number, g: number, b: number): void;
-  setFillColor(r: number, g: number, b: number): void;
-  setLineWidth(width: number): void;
-  line(x1: number, y1: number, x2: number, y2: number): void;
-  rect(x: number, y: number, w: number, h: number, style?: string): void;
-  roundedRect(
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    rx: number,
-    ry: number,
-    style?: string
-  ): void;
-  text(
-    text: string | string[],
-    x: number,
-    y: number,
-    options?: { align?: 'left' | 'center' | 'right' }
-  ): void;
-  splitTextToSize(text: string, maxWidth: number): string[];
-  getNumberOfPages(): number;
-  setPage(pageNumber: number): void;
-  save(filename: string): void;
-}
-
-export type JsPdfConstructor = new (options: {
-  orientation: 'portrait' | 'landscape';
-  unit: 'mm' | 'pt' | 'px';
-  format: 'a4' | string;
-}) => JsPdfDocumentLike;
+import { jsPDF } from 'jspdf';
+import type { EntityReportData } from './entityReport';
 
 export type CirculationPresetKey =
   | 'executive-briefing'
@@ -253,24 +216,15 @@ function sanitizePdfText(value: string): string {
  * visual hierarchy (dark architectural header, circulation classification, KPI cards,
  * tabular subsidiary/JV schedule, governance roster, and risk callouts) and triggers a direct download.
  */
-export async function downloadEntityReportPdf(
+export function downloadEntityReportPdf(
   report: EntityReportData,
   filename: string,
-  presetKey: CirculationPresetKey = 'executive-briefing',
-  jsPdfCtor?: JsPdfConstructor
-): Promise<void> {
+  presetKey: CirculationPresetKey = 'executive-briefing'
+): void {
   const preset = CIRCULATION_PRESETS[presetKey];
   const refCode = buildDossierReferenceCode(report);
 
-  let PdfCtor = jsPdfCtor;
-  if (!PdfCtor) {
-    const jspdfModule = (await import('jspdf')) as unknown as {
-      jsPDF: JsPdfConstructor;
-    };
-    PdfCtor = jspdfModule.jsPDF;
-  }
-
-  const doc = new PdfCtor({
+  const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
     format: 'a4',
