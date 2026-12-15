@@ -27,7 +27,7 @@ export function resolveConsortiaCorporation(
         c.name.toLowerCase().includes(norm)
     ) ?? INITIAL_CORPORATIONS[0];
   const enriched = getEnrichedCorporationWithNestedStructure(base);
-  const interlockCount = enriched.edges.filter((e) => e.kind === 'board_seat').length;
+  const interlockCount = enriched.entities.filter((e) => Boolean(e.interlockKey)).length;
   const jurisdictions = new Set(enriched.entities.map((e) => e.jurisdiction));
   return {
     corporation: enriched,
